@@ -208,9 +208,38 @@ function paintRow(r){
 }
 function parseMoney(x){
  const v=x.value.replace(/[₩원,\s]/g,'')
- x.setCustomValidity(/^-?\d{0,11}$/.test(v)&&v!=='-'?'':'원 단위 숫자 11자리 이내로 입력하세요.')
- return x.validity.valid?Number(v):0
+ const valid=v===''||/^-?\d{1,11}$/.test(v)
+ const negative=Number(v)<0&&x.matches('[data-pay],#p0,#p1')
+ x.setCustomValidity(!valid?'원 단위 숫자 11자리 이내로 입력하세요.':negative?'월급은 0원 이상으로 입력해 주세요.':'')
+ return valid&&!negative?Number(v):0
 }
+const amountSelector='input[data-pay],input[data-f="v"],#p0,#p1,#value'
+function formatAmount(x){
+ const raw=x.value,n=parseMoney(x)
+ if(x.validity.customError)return
+ const display=raw.replace(/[₩원,\s]/g,'')?fmt(n):''
+ if(display===raw)return
+ // Keep the same number of digits to the right of the cursor.
+ let remaining=raw.slice(x.selectionStart).replace(/\D/g,'').length
+ let pos=display.length
+ while(pos&&remaining){if(/\d/.test(display[--pos]))remaining--}
+ if(x.selectionStart===0)pos=0
+ x.value=display
+ x.setSelectionRange(pos,pos)
+}
+document.addEventListener('beforeinput',e=>{
+ const x=e.target
+ if(!x.matches(amountSelector)||x.selectionStart!==x.selectionEnd||e.isComposing)return
+ const p=x.selectionStart
+ if(e.inputType==='deleteContentBackward'&&x.value[p-1]===',')x.setSelectionRange(p-1,p-1)
+ if(e.inputType==='deleteContentForward'&&x.value[p]===',')x.setSelectionRange(p+1,p+1)
+})
+document.addEventListener('input',e=>{
+ if(!e.isComposing&&e.target.matches(amountSelector))formatAmount(e.target)
+},true)
+document.addEventListener('compositionend',e=>{
+ if(e.target.matches(amountSelector))formatAmount(e.target)
+})
 function renderBook(){
  const [y,k]=month.split('-');draft=JSON.parse(JSON.stringify(state.data))
  $('app').innerHTML=`<div class="book"><div class="line top"><div><div class="center"><h1>${y}년 ${+k}월</h1><button class="arrow" id="prev" aria-label="이전 달">${icon('prev')}</button><button class="arrow" id="next" aria-label="다음 달">${icon('next')}</button></div><span class="period">${start().replaceAll('-','.')} ~ ${end().replaceAll('-','.')}</span></div><button class="ghost" id="csv">CSV 저장 ↓</button></div>
@@ -227,11 +256,9 @@ function renderBook(){
  const r={id:uid(),w:+btn.dataset.new,c:btn.dataset.card?16:15,t:'',day:25,date:payday(),bank:'',paid:false,note:'',v:0}
  draft.rows.push(r);paintRow(r);mark();$('lines'+r.w).lastElementChild.querySelector('input').focus()
  })
- document.querySelectorAll('[data-pay]').forEach(x=>x.oninput=()=>{draft.pay[+x.dataset.pay]=parseMoney(x);if(draft.pay[+x.dataset.pay]<0)x.setCustomValidity('월급은 0원 이상으로 입력해 주세요.');mark()})
+ document.querySelectorAll('[data-pay]').forEach(x=>x.oninput=()=>{draft.pay[+x.dataset.pay]=parseMoney(x);mark()})
  const book=document.querySelector('.book')
- const moneyInput=x=>x.matches('[data-pay],[data-f=v]')
- book.onfocusin=e=>{if(moneyInput(e.target)){e.target.value=e.target.value.replaceAll(',','');e.target.select()}}
- book.onfocusout=e=>{const x=e.target;if(moneyInput(x)&&x.validity.valid&&x.value)x.value=fmt(parseMoney(x))}
+ book.onfocusin=e=>{if(e.target.matches(amountSelector)&&e.target.value==='0')e.target.select()}
  $('template').onclick=()=>{
  if(!confirm('금액 없이 카드와 고정 지출 항목만 추가할까요? 같은 이름의 기존 항목은 유지합니다.'))return
  const templates=[[['현대카드',16],['신한카드',16],['보험',7],['교통비',2]],[['삼성카드',16],['통신비',6],['보험',7],['관리비',1]]]
@@ -285,31 +312,102 @@ function render(){
  $('app').hidden=false
  $('write').classList.toggle('active',writing)
  if(writing){$('overview').classList.remove('active');$('history').classList.remove('active');return renderBook()}
- const filters=historyView&&$('query')?[$('query').value,$('category').value]:null
+
  const {pay,rows}=state.data,income=pay[0]+pay[1],spent=sum(rows),balance=income-spent,ratio=income?Math.round(spent/income*1000)/10:0
  const [y,k]=month.split('-'),next=shift(month,1)
  $('app').hidden=false
  $('overview').classList.toggle('active',!historyView);$('history').classList.toggle('active',historyView)
+ if(historyView)return renderReport()
  $('app').innerHTML=`<div class="line top"><div><div class="center"><h1>${y}년 ${+k}월</h1><button class="arrow" id="prev" aria-label="이전 달">${icon('prev')}</button><button class="arrow" id="next" aria-label="다음 달">${icon('next')}</button></div><span class="period">${start().replaceAll('-','.')} ~ ${end().replaceAll('-','.')}</span></div><button class="primary" id="add">${icon('plus',20)} 지출 추가</button></div>`+
- (!historyView?`<section class="grid"><div class="card hero">${$('art').innerHTML}<div><h3 class="center">${icon('wallet',21)} 남은 금액</h3><div class="money ${balance<0?'neg':''}">${balance.toLocaleString('ko-KR')}<span>원</span></div></div><div class="track"><div class="stats"><div class="line">합산 수입 <b>${won(income)}</b></div><div class="line">총지출 <b>${won(spent)}</b></div></div><div class="meter"><div style="width:${Math.min(100,Math.max(0,ratio))}%"></div></div><small>${income?'수입의 '+ratio+'% 사용':'월급을 입력해 주세요'}</small></div></div>
- <div class="card summary"><div class="line"><h2>우리의 월급과 수입</h2><button class="link" id="pay">${icon('edit',16)} 월급 입력</button></div>${pay.map((p,i)=>`<div class="row"><span class="who"><span class="avatar p${i}">${esc(names[i][0])}</span>${esc(names[i])}</span><b>${won(p)}</b></div>`).join('')}<div class="line detail">${names.map((name,i)=>`<div><small>${esc(name)} 지출</small><b>${won(sum(rows.filter(r=>r.w===i)))}</b></div>`).join('')}</div></div></section>`:'')+
- `<section>${historyView?`<div class="filters"><input id="query" type="search" placeholder="사용처 검색" aria-label="사용처 검색"><select id="category" aria-label="항목"><option value="">모든 항목</option>${options(cats)}</select><b id="total"></b></div>`:''}<div id="list"></div></section>
+ `<section class="grid"><div class="card hero">${$('art').innerHTML}<div><h3 class="center">${icon('wallet',21)} 남은 금액</h3><div class="money ${balance<0?'neg':''}">${balance.toLocaleString('ko-KR')}<span>원</span></div></div><div class="track"><div class="stats"><div class="line">합산 수입 <b>${won(income)}</b></div><div class="line">총지출 <b>${won(spent)}</b></div></div><div class="meter"><div style="width:${Math.min(100,Math.max(0,ratio))}%"></div></div><small>${income?'수입의 '+ratio+'% 사용':'월급을 입력해 주세요'}</small></div></div>
+ <div class="card summary"><div class="line"><h2>우리의 월급과 수입</h2><button class="link" id="pay">${icon('edit',16)} 월급 입력</button></div>${pay.map((p,i)=>`<div class="row"><span class="who"><span class="avatar p${i}">${esc(names[i][0])}</span>${esc(names[i])}</span><b>${won(p)}</b></div>`).join('')}<div class="line detail">${names.map((name,i)=>`<div><small>${esc(name)} 지출</small><b>${won(sum(rows.filter(r=>r.w===i)))}</b></div>`).join('')}</div></div></section>`+
+ `<section><div id="list"></div></section>
  <footer class="line"><span>매월 1일~말일 기준 · 카드 상세와 내부 이체 제외 · 저축과 대출 원금 포함</span><button class="link" id="csv">이번 달 CSV 저장 ↓</button></footer>`
  $('prev').onclick=()=>load(shift(month,-1));$('next').onclick=()=>load(next);$('add').onclick=()=>expense()
- if(historyView){if(filters){$('query').value=filters[0];$('category').value=filters[1]}for(const id of ['query','category'])$(id).oninput=list}
- else{$('pay').onclick=salary}
+ $('pay').onclick=salary
  $('csv').onclick=csv;list()
 }
 function view(flag){if(!state||!logged||busy||!guard())return;dirty=false;writing=false;historyView=flag;render()}
 $('overview').onclick=()=>view(false);$('history').onclick=()=>view(true)
+const percent=(value,total)=>total>0?(Math.round(1000*value/total)/10)+'%':'—'
+let breakdown='category'
+function renderReport(){
+ const {rows,pay}=state.data
+ const income=pay[0]+pay[1],spent=sum(rows),has=rows.length>0
+ const months=Array.from({length:6},(_,i)=>{
+  const m=shift(month,i-5),data=read(m).data.rows
+  return {m,n:data.length,v:sum(data)}
+ })
+ const prev=months[4],change=spent-prev.v,compare=has&&prev.n>0
+ const maximum=Math.max(1,...months.map(x=>Math.abs(x.v)))
+ const groups=names.map((name,i)=>({name,color:['#147763','#e4a342','#8473bf'][i],v:sum(rows.filter(r=>r.w===i))}))
+ const base=items=>items.reduce((t,g)=>t+Math.max(0,g.v),0)
+ const positive=base(groups),open=rows.filter(r=>!r.paid)
+ const delta=compare?(change===0?'변동 없음':won(Math.abs(change))+(change>0?' 증가':' 감소')):has?'전월 기록 없음':'이번 달 기록 없음'
+ const biggest=cats.map((name,i)=>({name,v:sum(rows.filter(r=>r.c===i))})).sort((a,b)=>b.v-a.v)[0]
+ let hint=!has?'아직 지출을 입력하지 않았습니다. 월별 작성에서 내역을 추가해 주세요.':biggest.v>0?'가장 큰 지출은 <b>'+biggest.name+' '+won(biggest.v)+'</b>입니다.':'환불을 반영한 이번 달 순지출은 '+won(spent)+'입니다.'
+ if(compare&&change!==0){
+  const previous=read(prev.m).data.rows
+  const driver=cats.map((name,i)=>({name,diff:sum(rows.filter(r=>r.c===i))-sum(previous.filter(r=>r.c===i))}))
+   .sort((a,b)=>Math.sign(change)*(b.diff-a.diff))[0]
+  hint+=' 전월보다 가장 많이 '+(change>0?'늘어난':'줄어든')+' 항목은 <b>'+driver.name+'</b>입니다. ('+(driver.diff>0?'+':'')+won(driver.diff)+')'
+ }
+ $('app').innerHTML=`<section class="report">
+ <div class="line top"><div><div class="center"><h1>${month.slice(0,4)}년 ${+month.slice(-2)}월</h1><button id="prev" class="arrow" aria-label="이전 달">${icon('prev')}</button><button id="next" class="arrow" aria-label="다음 달">${icon('next')}</button></div><span class="period">${start().replaceAll('-','.')} ~ ${end().replaceAll('-','.')}</span></div><button id="csv" class="ghost">CSV 저장 ↓</button></div>
+ <div class="rstats">
+ <div><small>총지출</small><strong id="spent">${won(spent)}</strong><span>${rows.length}건 · 환불 반영</span></div>
+ <div><small>전월 대비</small><strong class="${compare&&change>0?'neg':''}">${compare&&prev.v>0?(change>0?'+':'')+percent(change,prev.v):'—'}</strong><span>${delta}</span></div>
+ <div><small>수입 대비 지출률</small><strong>${percent(spent,income)}</strong><span>${income?'수입 '+won(income):'수입 미입력'}</span></div>
+ <div><small>남은 금액</small><strong class="${income<spent?'neg':''}">${won(income-spent)}</strong><span>미납분 포함</span></div></div>
+ <div class="insight">${icon('wallet',19)}<div>${hint} ${open.length?'미완료 지출은 '+open.length+'건으로 '+won(sum(open))+'입니다.':''}</div></div>
+ <div class="rgrid">
+ <div class="card distribution"><div class="line"><h2>지출 비중</h2><div class="switch"><button id="byCat">항목별</button><button id="byCard">카드별</button></div></div><div id="donut"></div></div>
+ <div class="card"><h2>용현 · 선영 · 공동 지출</h2>
+ <div class="share">${groups.map(g=>`<i style="width:${positive?100*Math.max(0,g.v)/positive:0}%;background:${g.color}"></i>`).join('')}</div>
+ ${groups.map(g=>legend(g,positive)).join('')}
+ <div class="rule"></div><div class="line"><h2>최근 6개월 지출</h2><small>월 선택 가능</small></div>
+ <div class="bars">${months.map(({m,v,n})=>`<button aria-label="${m} ${n?won(v):'기록 없음'}" data-month="${m}" title="${n?won(v):'기록 없음'}" aria-pressed="${m===month}"><span>${n?(Math.abs(v)>=10000?fmt(Math.round(v/1000)/10)+'만':fmt(v)):'—'}</span><i style="height:${n?Math.max(3,Math.abs(v)/maximum*95):2}px;background:${!n?'#e3e9e5':v<0?'#dfa04e':m===month?'#15745d':'#aedacc'}"></i>${+m.slice(-2)}월</button>`).join('')}</div>
+ <small>— 기록 없음${months.some(t=>t.v<0)?' · 주황색은 순환불':''}</small></div></div>
+ <div class="card rdetail"><div class="line"><h2>지출 금액순</h2><b id="total"></b></div>
+ <div class="filters"><input type="search" id="query" aria-label="사용처 검색" placeholder="사용처 검색"><select id="category" aria-label="항목"><option value="">모든 항목</option>${options(cats)}</select><select id="owner" aria-label="사람"><option value="">전체</option>${options(names)}</select></div>
+ <div id="results"></div></div>
+ <footer>매월 1일~말일 기준 · 저축과 대출 원금 포함 · 내부 이체와 카드 상세 제외<br>비중은 각 그룹의 환불을 차감한 뒤 양수인 금액으로 계산합니다.</footer></section>`
+ $('prev').onclick=()=>load(shift(month,-1));$('next').onclick=()=>load(shift(month,1));$('csv').onclick=csv
+ document.querySelectorAll('[data-month]').forEach(b=>b.onclick=()=>load(b.dataset.month))
+ function legend(g,total){
+ return `<div class="rlegend"><span><i class="dot" style="background:${g.color}"></i>${esc(g.name)}</span><b>${won(g.v)}</b><small>${g.v<0?'환불':percent(g.v,total)}</small></div>`
+ }
+ function draw(){
+ const cards=breakdown==='card',items=new Map()
+ $('byCat').setAttribute('aria-pressed',!cards);$('byCard').setAttribute('aria-pressed',cards)
+ for(const r of rows){
+ if(cards&&r.c!==16)continue
+ const label=cards?names[r.w]+' · '+r.t:cats[r.c]
+ if(!items.has(label))items.set(label,{name:label,color:colors[cards?items.size%colors.length:r.c],v:0})
+ items.get(label).v+=r.v
+ }
+ const arr=[...items.values()].sort((a,b)=>b.v-a.v),total=base(arr)
+ let angle=0
+ const stops=arr.filter(x=>x.v>0).map(g=>{const start=angle;angle+=100*g.v/total;return g.color+' '+start+'% '+angle+'%'}).join(',')
+ $('donut').innerHTML=`<div class="ring" style="background:${stops?'conic-gradient('+stops+')':'#e9efeb'}"><div><small>${cards?'카드 합계':'총지출'}</small><b>${won(sum(arr))}</b></div></div>`+(arr.map(g=>legend(g,total)).join('')||'<div class="empty">'+(cards?'신용카드 항목이 없습니다.':'이달의 지출 기록이 없습니다.')+'</div>')
+ }
+ $('byCat').onclick=()=>{breakdown='category';draw()};$('byCard').onclick=()=>{breakdown='card';draw()};draw()
+ function detail(){
+ const filtered=rows.filter(r=>r.t.toLowerCase().includes($('query').value.trim().toLowerCase())&&(!$('category').value||r.c===+$('category').value)&&(!$('owner').value||r.w===+$('owner').value)).sort((a,b)=>b.v-a.v)
+ $('total').textContent=filtered.length+'건 · '+won(sum(filtered))
+ $('results').innerHTML=filtered.map(r=>`<button class="expense"><small class="date">${r.day===0?'미정':r.date.slice(5).replace('-','.')}</small><span class="icon" style="color:${colors[r.c]};background:${colors[r.c]}17">${icon(r.c)}</span><span class="desc">${esc(r.t)}<small>${cats[r.c]} · ${r.paid?'완료':'미완료'}</small></span><span class="badge p${r.w}">${esc(names[r.w])}</span><strong>${won(r.v)}</strong></button>`).join('')||'<div class="empty">표시할 내역이 없습니다.</div>'
+ Array.from($('results').children).forEach((el,i)=>{if(filtered[i])el.onclick=()=>expense(filtered[i])})
+ }
+ for(const id of ['query','category','owner'])$(id).oninput=detail
+ detail()
+}
 function list(){
- const rows=[...state.data.rows].sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>!historyView||(r.t.toLowerCase().includes($('query').value.trim().toLowerCase())&&(!$('category').value||r.c===+$('category').value)))
- if(historyView)$('total').textContent=rows.length+'건 · '+won(sum(rows))
+ const rows=[...state.data.rows].sort((a,b)=>b.date.localeCompare(a.date))
  function panel(i){
  const mine=rows.filter(r=>r.w===i),title=esc(names[i])
- return `<section class="card ledger member${i}"><div class="head"><div class="line"><h2>${title}<span class="wide"> 지출</span></h2><button aria-label="${title} 지출 추가" data-add="${i}">${icon('plus',18)}<span class="wide">지출 </span>추가</button></div><div class="line"><span class="amount">${won(sum(mine))}</span><small>${mine.length}건</small></div></div><div class="ledgerRows" id="rows${i}">${mine.map(r=>`<button class="expense" data-id="${esc(r.id)}"><small class="date">${r.date.slice(5).replace('-','.')}</small><span class="icon" style="background:${colors[r.c]}19;color:${colors[r.c]}">${icon(r.c,21)}</span><span class="desc">${esc(r.t)}<small><span class="compact">${r.date.slice(5).replace('-','.')} · </span>${cats[r.c]}</small></span><strong>${won(r.v)}</strong></button>`).join('')||'<div class="empty">'+(historyView&&($('query').value||$('category').value)?'검색 결과 없음':'<button data-add="'+i+'">'+icon('plus',16)+' 첫 지출 입력</button>')+'</div>'}</div></section>`
+ return `<section class="card ledger member${i}"><div class="head"><div class="line"><h2>${title}<span class="wide"> 지출</span></h2><button aria-label="${title} 지출 추가" data-add="${i}">${icon('plus',18)}<span class="wide">지출 </span>추가</button></div><div class="line"><span class="amount">${won(sum(mine))}</span><small>${mine.length}건</small></div></div><div class="ledgerRows" id="rows${i}">${mine.map(r=>`<button class="expense" data-id="${esc(r.id)}"><small class="date">${r.date.slice(5).replace('-','.')}</small><span class="icon" style="background:${colors[r.c]}19;color:${colors[r.c]}">${icon(r.c,21)}</span><span class="desc">${esc(r.t)}<small><span class="compact">${r.date.slice(5).replace('-','.')} · </span>${cats[r.c]}</small></span><strong>${won(r.v)}</strong></button>`).join('')||'<div class="empty">'+('<button data-add="'+i+'">'+icon('plus',16)+' 첫 지출 입력</button>')+'</div>'}</div></section>`
  }
- $('list').innerHTML='<div class="pair">'+panel(0)+panel(1)+'</div><div class="grid">'+panel(2)+'<div class="card chart"><h2>'+(historyView?'조회한 항목별 지출':'항목별 지출')+'</h2><div id="chart"></div></div></div>'
+ $('list').innerHTML='<div class="pair">'+panel(0)+panel(1)+'</div><div class="grid">'+panel(2)+'<div class="card chart"><h2>'+'항목별 지출'+'</h2><div id="chart"></div></div></div>'
  $('list').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>expense(null,+b.dataset.add))
  const byId=new Map(rows.map(r=>[r.id,r]))
  $('list').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>expense(byId.get(b.dataset.id)))
@@ -338,11 +436,11 @@ async function commit(data){
  dirty=false;$('modal').close();render();toast('저장했습니다.')
  }catch(e){if(e.status===409&&dirty){toast('다른 기기에서 먼저 저장했습니다. CSV로 편집본을 보관한 뒤 새로고침하세요.');return}if(e.status===409){$('modal').close();toast(e.message);busy=false;await load(month)}else throw e}
 }
-function salary(){modal('월급 입력','<p>'+month+'월의 총수입을 입력하세요. 기존 수입이 있으면 차액을 월급에 반영합니다.</p>'+state.data.pay.map((p,i)=>`<label>${esc(names[i])} 월급 (원)<input id="p${i}" type="number" inputmode="numeric" min="0" max="99999999999" value="${p||''}" placeholder="0"></label>`).join(''),()=>commit({...state.data,pay:[+$('p0').value,+$('p1').value]}))}
+function salary(){modal('월급 입력','<p>'+month+'월의 총수입을 입력하세요. 기존 수입이 있으면 차액을 월급에 반영합니다.</p>'+state.data.pay.map((p,i)=>`<label>${esc(names[i])} 월급 (원)<input id="p${i}" type="text" inputmode="numeric" value="${p?fmt(p):''}" placeholder="0"></label>`).join(''),()=>commit({...state.data,pay:[parseMoney($('p0')),parseMoney($('p1'))]}))}
 function expense(r,owner=user){
  const date=r?.date||(today()>=start()&&today()<=end()?today():start())
- modal(names[r?.w??owner]+(r?' 지출 수정':' 지출 추가'),`<label>사용처·내용<input id="desc" required maxlength="100" placeholder="예) 주말 장보기" value="${esc(r?.t||'')}"></label><label>금액 (원)<input type="number" id="value" required min="-99999999999" max="99999999999" value="${r?.v||''}" placeholder="환불은 음수로 입력"></label><label>지출일<input type="date" id="date" min="${start()}" max="${end()}" required value="${date}"></label><div class="line"><label style="flex:1">지출 구분<select id="w">${options(names,r?.w??owner)}</select></label><label style="flex:1">항목<select id="c">${options(cats,r?.c??0)}</select></label></div><p>공동 지출은 한 번만 기록하세요. 카드 청구액에 포함된 개별 사용 내역은 비고에 적어 주세요.</p>${r?'<button class="danger" type="button" id="del">이 내역 삭제</button>':''}`,()=>{
- const obj={...r,day:r&&r.date===$('date').value?(r.day??+r.date.slice(-2)):+$('date').value.slice(-2),t:$('desc').value.trim(),date:$('date').value,v:+$('value').value,w:+$('w').value,c:+$('c').value,id:r?.id||(crypto.randomUUID?.() || Date.now().toString(36)+'-'+Math.random().toString(36).slice(2))}
+ modal(names[r?.w??owner]+(r?' 지출 수정':' 지출 추가'),`<label>사용처·내용<input id="desc" required maxlength="100" placeholder="예) 주말 장보기" value="${esc(r?.t||'')}"></label><label>금액 (원)<input type="text" inputmode="text" id="value" required value="${r?fmt(r.v):''}" placeholder="환불은 음수로 입력"></label><label>지출일<input type="date" id="date" min="${start()}" max="${end()}" required value="${date}"></label><div class="line"><label style="flex:1">지출 구분<select id="w">${options(names,r?.w??owner)}</select></label><label style="flex:1">항목<select id="c">${options(cats,r?.c??0)}</select></label></div><p>공동 지출은 한 번만 기록하세요. 카드 청구액에 포함된 개별 사용 내역은 비고에 적어 주세요.</p>${r?'<button class="danger" type="button" id="del">이 내역 삭제</button>':''}`,()=>{
+ const obj={...r,day:r&&r.date===$('date').value?(r.day??+r.date.slice(-2)):+$('date').value.slice(-2),t:$('desc').value.trim(),date:$('date').value,v:parseMoney($('value')),w:+$('w').value,c:+$('c').value,id:r?.id||(crypto.randomUUID?.() || Date.now().toString(36)+'-'+Math.random().toString(36).slice(2))}
  if(!obj.t||(!obj.v&&!r)){$('error').textContent='사용처와 0원이 아닌 금액을 입력하세요.';return}
  const rows=r?state.data.rows.map(o=>o.id===r.id?obj:o):[obj,...state.data.rows];return commit({...state.data,rows})})
  if(r)$('del').onclick=async()=>{if(!busy&&confirm('이 지출 내역을 삭제할까요?')){busy=true;try{await commit({...state.data,rows:state.data.rows.filter(o=>o.id!==r.id)})}catch(e){onError(e)}finally{busy=false}}}
@@ -354,4 +452,5 @@ function csv(data=state.data){if(data instanceof Event)data=state.data
 }
 startAuth()
 setInterval(()=>{if(logged&&!dirty&&!document.hidden&&!document.activeElement.matches('input,select,textarea'))load(month,true)},15000)
+
 

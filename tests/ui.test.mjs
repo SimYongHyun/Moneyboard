@@ -418,7 +418,18 @@ test('두런 기본 화면 · 달력 월 · 카드 청구액 저장', {timeout:3
   await page.click('.s1 [data-card]');
   const card=page.locator('#lines1 .item').last();
   await card.locator('[data-f=t]').fill('테스트카드');
-  await card.locator('[data-f=v]').fill('1234');
+  const amount=card.locator('[data-f=v]');
+  await amount.pressSequentially('1234567');
+  assert.equal(await amount.inputValue(),'1,234,567');
+  await amount.evaluate(x=>x.setSelectionRange(3,3));
+  await amount.press('9');
+  assert.equal(await amount.inputValue(),'12,934,567');
+  assert.equal(await amount.evaluate(x=>x.selectionStart),4);
+  await amount.fill('₩ 1,234원');
+  assert.equal(await amount.inputValue(),'1,234');
+  await page.fill('[data-pay="0"]','1234567');
+  assert.equal(await page.inputValue('[data-pay="0"]'),'1,234,567');
+  await page.fill('[data-pay="0"]','10000');
   await card.locator('[data-f=day]').selectOption('1');
   await card.locator('[data-f=note]').fill('할부 500원');
   await page.click('#savebook');
@@ -433,10 +444,37 @@ test('두런 기본 화면 · 달력 월 · 카드 청구액 저장', {timeout:3
   await page.click('#savebook');
   await page.waitForSelector('#savebook:disabled');
   assert.equal(await page.innerText('#stat2'),'6,500원');
+  await page.click('#overview');
+  await page.click('#pay');
+  await page.fill('#p0','3000000');
+  assert.equal(await page.inputValue('#p0'),'3,000,000');
+  await page.click('#close');
+  await page.click('#add');
+  await page.fill('#value','-12345');
+  assert.equal(await page.inputValue('#value'),'-12,345');
+  await page.fill('#desc','환불 테스트');
+  await page.click('#close');
+  await page.click('#history');
+  assert.equal(await page.innerText('#spent'),'7,734원');
+  assert.equal(await page.locator('.bars button').count(),6);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.REPORT_SHOT)await page.screenshot({path:'phone.png',fullPage:true});
+  await page.setViewportSize({width:1320,height:1000});
+  if(process.env.REPORT_SHOT)await page.screenshot({path:'desk.png',fullPage:true});
+  await page.click('#byCard');
+  assert.equal(await page.innerText('#donut .ring b'),'1,234원');
+  await page.selectOption('#owner','1');
+  assert.match(await page.innerText('#total'),/3,234원/);
+  await page.click('[data-month="2026-10"]');
+  assert.equal(await page.innerText('#spent'),'1,200원');
+  await page.click('#next');await page.click('#next');
+  assert.equal(await page.innerText('#spent'),'0원');
+  assert.match(await page.innerText('.report'),/이번 달 기록 없음/);
  }finally{await browser.close()}
 });
 
 test.after(async () => server.close());
+
 
 
 
