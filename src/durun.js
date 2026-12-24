@@ -2,9 +2,9 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-
 import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js'
 import {getFirestore,doc,collection,getDoc,getDocsFromServer,runTransaction,onSnapshot,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js'
 import {firebaseConfig} from '../firebase-config.js'
-import {recurringOccurrences} from './model.js'
+import {recurringOccurrences} from './model.js?v=calendar1'
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app)
-let records=[],rules=[],stops=[],family,session=0,version=0
+let skips={},records=[],rules=[],stops=[],family,session=0,version=0
 const stamp=r=>JSON.stringify(r?.updatedAt||null)
 const problem=message=>Object.assign(Error(message),{status:400})
 function gate(message,action){
@@ -14,7 +14,7 @@ function gate(message,action){
  $('google').onclick=async()=>{try{if(action)await signInWithPopup(auth,new GoogleAuthProvider());else await signOut(auth)}catch{toast('로그인 창을 확인하고 다시 시도해 주세요.')}}
 }
 function detach(){
- ++session;++gen;stops.forEach(fn=>fn());stops=[];records=[];rules=[];family=null
+ ++session;++gen;stops.forEach(fn=>fn());stops=[];records=[];rules=[];skips={};family=null
  state=draft=null;logged=dirty=writing=historyView=false;document.body.classList.remove('writing')
  $('overview').classList.add('active');$('history').classList.remove('active');$('write').classList.remove('active')
  $('app').replaceChildren();$('account').replaceChildren();$('modal').close();$('fields').replaceChildren()
@@ -38,6 +38,7 @@ function startAuth(){
  if(id!==session)return
  if(!home?.members?.includes(u.uid))return denied()
  user=home.ownerUid===u.uid?0:1
+ skips=home.recurringSkips||{}
  family=hid
  const ready=new Set()
  for(const key of ['transactions','recurringRules']){
@@ -55,9 +56,8 @@ function startAuth(){
  })
 }
 function read(m){
- const next=shift(m,1),from=m+'-25',until=next+'-25'
- const source=[...records,...[m,next].flatMap(k=>recurringOccurrences(rules,records,k))]
- .filter(r=>r.date>=from&&r.date<until&&r.type!=='transfer')
+ const source=[...records,...recurringOccurrences(rules,records,m,skips)]
+ .filter(r=>r.date.slice(0,7)===m&&r.type!=='transfer')
  .sort((a,b)=>(a.sortOrder??1e9)-(b.sortOrder??1e9)||a.date.localeCompare(b.date))
  const rows=[],pay=[0,0],income=[[],[]],original=new Map()
  for(const r of source){
@@ -102,7 +102,7 @@ function changes(data){
  const entries=state.income[i],existing=entries.find(x=>x.id===id)||entries.find(x=>/^(월급|급여|월급 수령)$/.test(x.title))
  const amount=data.pay[i]-state.data.pay[i]+(existing?.amount||0)
  if(amount<0)throw problem('기존 수입보다 낮은 금액은 기존 머니보드에서 해당 수입을 수정하세요.')
- push(existing,existing?.id||id,existing?{amount}:{person,type:'income',title:'월급',amount,date:start(),category:'급여',paymentMethod:'',account:'',memo:'',paid:true,paidDate:start(),recurringRuleId:''})
+ push(existing,existing?.id||id,existing?{amount}:{person,type:'income',title:'월급',amount,date:payday(),category:'급여',paymentMethod:'',account:'',memo:'',paid:true,paidDate:payday(),recurringRuleId:''})
  }
  return ops
 }
@@ -150,19 +150,19 @@ const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const won=n=>n.toLocaleString('ko-KR')+'원',sum=rows=>rows.reduce((a,r)=>a+r.v,0),pad=n=>String(n).padStart(2,'0')
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date())
 function shift(m,n){const [y,k]=m.split('-').map(Number);return new Date(Date.UTC(y,k-1+n,1)).toISOString().slice(0,7)}
-const current=()=>shift(today().slice(0,7),today().slice(-2)<25?-1:0)
+const current=()=>today().slice(0,7)
 let month=current(),names=['용현','선영','공동'],user=0,state,historyView=false,gen=0,timer,busy=false,logged=false
-const end=()=>shift(month,1)+'-24',start=()=>month+'-25'
+const end=()=>billDate(month,31),start=()=>month+'-01',payday=()=>month+'-25'
 let writing=false,dirty=false,draft
 const uid=()=>crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)
 const fmt=n=>n.toLocaleString('ko-KR')
 function billDate(m,d){
  const last=new Date(Date.UTC(+m.slice(0,4),+m.slice(5),0)).getUTCDate()
- return (d&&d<25?shift(m,1):m)+'-'+pad(Math.min(d||25,last))
+ return m+'-'+pad(Math.min(d||1,last))
 }
 function guard(){return !dirty||confirm('저장하지 않은 변경 사항을 버릴까요?')}
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
-$('write').onclick=()=>{if(!logged||!state||writing||busy)return;writing=true;render()}
+$('write').onclick=()=>{if(!logged||!state||writing||busy)return;writing=true;load(current())}
 function mark(){dirty=true;++gen;$('savebook').disabled=false;$('unsaved').textContent='저장 전 변경 사항';$('unsaved').className='dirty';updateNumbers()}
 function updateNumbers(){
  const income=draft.pay[0]+draft.pay[1],spent=sum(draft.rows)
@@ -224,7 +224,7 @@ function renderBook(){
  $('csv').onclick=()=>csv(draft)
  $('reset').onclick=()=>{if(guard()){dirty=false;render()}}
  document.querySelectorAll('[data-new]').forEach(btn=>btn.onclick=()=>{
- const r={id:uid(),w:+btn.dataset.new,c:btn.dataset.card?16:15,t:'',day:25,date:start(),bank:'',paid:false,note:'',v:0}
+ const r={id:uid(),w:+btn.dataset.new,c:btn.dataset.card?16:15,t:'',day:25,date:payday(),bank:'',paid:false,note:'',v:0}
  draft.rows.push(r);paintRow(r);mark();$('lines'+r.w).lastElementChild.querySelector('input').focus()
  })
  document.querySelectorAll('[data-pay]').forEach(x=>x.oninput=()=>{draft.pay[+x.dataset.pay]=parseMoney(x);if(draft.pay[+x.dataset.pay]<0)x.setCustomValidity('월급은 0원 이상으로 입력해 주세요.');mark()})
@@ -290,11 +290,11 @@ function render(){
  const [y,k]=month.split('-'),next=shift(month,1)
  $('app').hidden=false
  $('overview').classList.toggle('active',!historyView);$('history').classList.toggle('active',historyView)
- $('app').innerHTML=`<div class="line top"><div><div class="center"><h1>${y}년 ${+k}월</h1><button class="arrow" id="prev" aria-label="이전 달">${icon('prev')}</button><button class="arrow" id="next" aria-label="다음 달">${icon('next')}</button></div><span class="period">${y}.${k}.25 ~ ${next.replace('-','.')}.24</span></div><button class="primary" id="add">${icon('plus',20)} 지출 추가</button></div>`+
+ $('app').innerHTML=`<div class="line top"><div><div class="center"><h1>${y}년 ${+k}월</h1><button class="arrow" id="prev" aria-label="이전 달">${icon('prev')}</button><button class="arrow" id="next" aria-label="다음 달">${icon('next')}</button></div><span class="period">${start().replaceAll('-','.')} ~ ${end().replaceAll('-','.')}</span></div><button class="primary" id="add">${icon('plus',20)} 지출 추가</button></div>`+
  (!historyView?`<section class="grid"><div class="card hero">${$('art').innerHTML}<div><h3 class="center">${icon('wallet',21)} 남은 금액</h3><div class="money ${balance<0?'neg':''}">${balance.toLocaleString('ko-KR')}<span>원</span></div></div><div class="track"><div class="stats"><div class="line">합산 수입 <b>${won(income)}</b></div><div class="line">총지출 <b>${won(spent)}</b></div></div><div class="meter"><div style="width:${Math.min(100,Math.max(0,ratio))}%"></div></div><small>${income?'수입의 '+ratio+'% 사용':'월급을 입력해 주세요'}</small></div></div>
  <div class="card summary"><div class="line"><h2>우리의 월급과 수입</h2><button class="link" id="pay">${icon('edit',16)} 월급 입력</button></div>${pay.map((p,i)=>`<div class="row"><span class="who"><span class="avatar p${i}">${esc(names[i][0])}</span>${esc(names[i])}</span><b>${won(p)}</b></div>`).join('')}<div class="line detail">${names.map((name,i)=>`<div><small>${esc(name)} 지출</small><b>${won(sum(rows.filter(r=>r.w===i)))}</b></div>`).join('')}</div></div></section>`:'')+
  `<section>${historyView?`<div class="filters"><input id="query" type="search" placeholder="사용처 검색" aria-label="사용처 검색"><select id="category" aria-label="항목"><option value="">모든 항목</option>${options(cats)}</select><b id="total"></b></div>`:''}<div id="list"></div></section>
- <footer class="line"><span>급여일 기준 · 카드 상세와 내부 이체 제외 · 저축과 대출 원금 포함</span><button class="link" id="csv">이번 달 CSV 저장 ↓</button></footer>`
+ <footer class="line"><span>매월 1일~말일 기준 · 카드 상세와 내부 이체 제외 · 저축과 대출 원금 포함</span><button class="link" id="csv">이번 달 CSV 저장 ↓</button></footer>`
  $('prev').onclick=()=>load(shift(month,-1));$('next').onclick=()=>load(next);$('add').onclick=()=>expense()
  if(historyView){if(filters){$('query').value=filters[0];$('category').value=filters[1]}for(const id of ['query','category'])$(id).oninput=list}
  else{$('pay').onclick=salary}
@@ -338,7 +338,7 @@ async function commit(data){
  dirty=false;$('modal').close();render();toast('저장했습니다.')
  }catch(e){if(e.status===409&&dirty){toast('다른 기기에서 먼저 저장했습니다. CSV로 편집본을 보관한 뒤 새로고침하세요.');return}if(e.status===409){$('modal').close();toast(e.message);busy=false;await load(month)}else throw e}
 }
-function salary(){modal('월급 입력','<p>'+month+'월 급여 기간의 총수입을 입력하세요. 기존 수입이 있으면 차액을 월급에 반영합니다.</p>'+state.data.pay.map((p,i)=>`<label>${esc(names[i])} 월급 (원)<input id="p${i}" type="number" inputmode="numeric" min="0" max="99999999999" value="${p||''}" placeholder="0"></label>`).join(''),()=>commit({...state.data,pay:[+$('p0').value,+$('p1').value]}))}
+function salary(){modal('월급 입력','<p>'+month+'월의 총수입을 입력하세요. 기존 수입이 있으면 차액을 월급에 반영합니다.</p>'+state.data.pay.map((p,i)=>`<label>${esc(names[i])} 월급 (원)<input id="p${i}" type="number" inputmode="numeric" min="0" max="99999999999" value="${p||''}" placeholder="0"></label>`).join(''),()=>commit({...state.data,pay:[+$('p0').value,+$('p1').value]}))}
 function expense(r,owner=user){
  const date=r?.date||(today()>=start()&&today()<=end()?today():start())
  modal(names[r?.w??owner]+(r?' 지출 수정':' 지출 추가'),`<label>사용처·내용<input id="desc" required maxlength="100" placeholder="예) 주말 장보기" value="${esc(r?.t||'')}"></label><label>금액 (원)<input type="number" id="value" required min="-99999999999" max="99999999999" value="${r?.v||''}" placeholder="환불은 음수로 입력"></label><label>지출일<input type="date" id="date" min="${start()}" max="${end()}" required value="${date}"></label><div class="line"><label style="flex:1">지출 구분<select id="w">${options(names,r?.w??owner)}</select></label><label style="flex:1">항목<select id="c">${options(cats,r?.c??0)}</select></label></div><p>공동 지출은 한 번만 기록하세요. 카드 청구액에 포함된 개별 사용 내역은 비고에 적어 주세요.</p>${r?'<button class="danger" type="button" id="del">이 내역 삭제</button>':''}`,()=>{
@@ -348,9 +348,10 @@ function expense(r,owner=user){
  if(r)$('del').onclick=async()=>{if(!busy&&confirm('이 지출 내역을 삭제할까요?')){busy=true;try{await commit({...state.data,rows:state.data.rows.filter(o=>o.id!==r.id)})}catch(e){onError(e)}finally{busy=false}}}
 }
 function csv(data=state.data){if(data instanceof Event)data=state.data
- const rows=[['날짜','구분','항목','내용','금액','은행','납부 여부','비고'],...data.pay.map((p,i)=>[start(),names[i],'월급','실수령액',p,'','','']),...data.rows.map(r=>[r.day===0?'미정':r.date,names[r.w],cats[r.c],r.t,r.v,r.bank||'',r.paid?'완료':'미완료',r.note||''])]
+ const rows=[['날짜','구분','항목','내용','금액','은행','납부 여부','비고'],...data.pay.map((p,i)=>[payday(),names[i],'월급','실수령액',p,'','','']),...data.rows.map(r=>[r.day===0?'미정':r.date,names[r.w],cats[r.c],r.t,r.v,r.bank||'',r.paid?'완료':'미완료',r.note||''])]
  const text=rows.map(row=>row.map(x=>typeof x==='number'?x:'"'+(/^\s*[=+@-]/.test(x)?"'":'')+x.replaceAll('"','""')+'"').join(',')).join('\r\n')
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/csv;charset=utf-8'}));a.download='두런-'+month+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 startAuth()
 setInterval(()=>{if(logged&&!dirty&&!document.hidden&&!document.activeElement.matches('input,select,textarea'))load(month,true)},15000)
+

@@ -50,7 +50,7 @@ export function collection(db,...parts){return {path:path(parts),kind:'collectio
 export function doc(first,...parts){if(first?.kind==='collection')return {path:first.path+'/'+(++serial),kind:'doc'};return {path:path(parts),kind:'doc'}}
 export function query(ref){return ref}
 export function limit(){return 5000}
-export async function getDoc(ref){const value=ref.path==='allowedUsers/test-y'?{householdId:'family',deliveryEnabled:true}:ref.path==='households/family'?{members:['test-y','test-s'],ownerUid:'test-y',name:'테스트 가구'}:null;return {exists:()=>value!==null,data:()=>value}}
+export async function getDoc(ref){const value=ref.path==='allowedUsers/test-y'?{householdId:'family',deliveryEnabled:true}:ref.path==='households/family'?{recurringSkips:{'2026-12':['repeat-y']},members:['test-y','test-s'],ownerUid:'test-y',name:'테스트 가구'}:null;return {exists:()=>value!==null,data:()=>value}}
 function snapshot(ref){if(ref.kind==='doc'){const value=data.get(ref.path);return {exists:()=>!!value,data:()=>value,metadata:{fromCache:false}}}return {docs:(data.get(ref.path)||[]).map(row=>({id:row.id,data:()=>({...row})})),metadata:{fromCache:false}}}
 function emit(path){for(const callback of watchers.get(path)||[])queueMicrotask(()=>callback(snapshot({path,kind:path.endsWith('/app')?'doc':'collection'})))}
 export function onSnapshot(ref,a,b){const callback=typeof a==='function'?a:b;const key=ref.path;const callbacks=watchers.get(key)||[];callbacks.push(callback);watchers.set(key,callbacks);queueMicrotask(()=>callback(snapshot(ref)));return ()=>watchers.set(key,(watchers.get(key)||[]).filter(x=>x!==callback))}
@@ -379,7 +379,7 @@ test('Firebase 설정 전에는 거래 금액을 표시하지 않는다', async 
   } finally { await browser.close(); }
 });
 
-test('두런 기본 화면 · 급여 기간 · 카드 청구액 저장', {timeout:30000}, async () => {
+test('두런 기본 화면 · 달력 월 · 카드 청구액 저장', {timeout:30000}, async () => {
  const browser = await launchBrowser();
  try {
   const page = await browser.newPage({viewport:{width:390,height:850}});
@@ -400,22 +400,34 @@ test('두런 기본 화면 · 급여 기간 · 카드 청구액 저장', {timeou
     return route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:url.includes('firebase-app')?appModule:url.includes('firebase-auth')?authModule.replace('getAuth(){return {}}',"getAuth(){return {currentUser:{uid:'test-y'}}}"):f})
   });
   await page.goto(base);
-  assert.equal(await page.innerText('.money'),'10,300원');
+  assert.equal(await page.innerText('.money'),'11,500원');
+  assert.equal(await page.innerText('.period'),'2026.11.01 ~ 2026.11.30');
+  await page.click('#next');
+  assert.equal(await page.innerText('.period'),'2026.12.01 ~ 2026.12.31');
+  assert.equal(await page.innerText('.money'),'0원');
   assert.equal(await page.innerText('nav button:first-child'),'한눈에 보기');
   await page.click('#write');
-  assert.equal(await page.innerText('#stat1'),'7,700원');
+  assert.equal(await page.innerText('.period'),'2026.11.01 ~ 2026.11.30');
+  assert.equal(await page.innerText('#stat1'),'6,500원');
+  for(let step=0; step<3; step++) await page.click('#next');
+  assert.equal(await page.innerText('.period'),'2027.02.01 ~ 2027.02.28');
+  assert.equal(await page.innerText('#stat1'),'1,500원');
+  await page.click('#history');
+  await page.click('#write');
+  assert.equal(await page.innerText('.period'),'2026.11.01 ~ 2026.11.30');
   await page.click('.s1 [data-card]');
   const card=page.locator('#lines1 .item').last();
   await card.locator('[data-f=t]').fill('테스트카드');
   await card.locator('[data-f=v]').fill('1234');
+  await card.locator('[data-f=day]').selectOption('1');
   await card.locator('[data-f=note]').fill('할부 500원');
   await page.click('#savebook');
   await page.waitForSelector('#savebook:disabled');
   assert.equal(await page.innerText('#card1'),'1,234원');
-  assert.equal(await page.innerText('#stat3'),'9,066원');
+  assert.equal(await page.innerText('#stat3'),'10,266원');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.click('#overview');
-  assert.equal(await page.innerText('.money'),'9,066원');
+  assert.equal(await page.innerText('.money'),'10,266원');
   await page.click('#write');
   await page.locator('#lines1 .item').filter({has:page.locator('.credit')}).locator('[data-f=paid]').selectOption('1');
   await page.click('#savebook');
@@ -425,6 +437,7 @@ test('두런 기본 화면 · 급여 기간 · 카드 청구액 저장', {timeou
 });
 
 test.after(async () => server.close());
+
 
 
 

@@ -202,5 +202,5 @@ body{background:#f6f8fc}
 const legacy=new URLSearchParams(location.search).has('classic')
 const ui=document.getElementById(legacy?'classic':'durun')
 document.body.replaceChildren(ui.content.cloneNode(true))
-try{await import(legacy?'./src/app.js?v=20261113-21':'./src/durun.js?v=1')}catch(err){console.error(err);document.getElementById('app').textContent='가계부를 불러오지 못했습니다. 연결을 확인하고 새로고침해 주세요.'}
+try{await import(legacy?'./src/app.js?v=calendar1':'./src/durun.js?v=calendar1')}catch(err){console.error(err);document.getElementById('app').textContent='가계부를 불러오지 못했습니다. 연결을 확인하고 새로고침해 주세요.'}
 </script></body></html>

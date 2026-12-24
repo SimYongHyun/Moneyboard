@@ -1,4 +1,4 @@
-import { won, monthKey, monthOf, householdTotals, recurringOccurrences, deliveryTotals, recovery } from './model.js';
+import { won, monthKey, monthOf, householdTotals, recurringOccurrences, deliveryTotals, recovery } from './model.js?v=calendar1';
 
 const noSupport = '아직 해당 질문은 지원하지 않습니다. 아래 추천 질문 중 하나를 선택해 주세요.';
 const seoulDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -41,7 +41,7 @@ export function resolvePeriod(question, selectedYear, selectedMonth, now = seoul
 
 const ledgerRecords = (context, period) => monthKeys(period).flatMap(key => [
   ...context.transactions.filter(record => monthOf(record.date) === key),
-  ...recurringOccurrences(context.rules, context.transactions, key)
+  ...recurringOccurrences(context.rules, context.transactions, key, context.recurringSkips)
 ]).filter(record => inPeriod(record.date, period));
 const ledgerSums = (records, period) => monthKeys(period).reduce((total, key) => {
   const summary = householdTotals(records, key);
@@ -65,7 +65,7 @@ const cardMonthlyAmount = (record, key) => {
   const elapsed = cardInstallmentElapsed(record, key), regular = Math.round(record.amount / record.installmentMonths);
   return elapsed === record.installmentMonths - 1 ? record.amount - regular * (record.installmentMonths - 1) : regular;
 };
-const cardDetailRows = (context, period) => monthKeys(period).flatMap(key => (context.cardDetails || []).filter(record => monthOf(record.date) === key || cardInstallmentActive(record, key)).map(record => ({ ...record, amount: cardMonthlyAmount(record, key), month: key })));
+const cardDetailRows = (context, period) => monthKeys(period).flatMap(key => (context.cardDetails || []).filter(record => monthOf(record.date) === key || (cardInstallmentActive(record, key) && !context.installmentSkips?.[key]?.includes(record.id))).map(record => ({ ...record, amount: cardMonthlyAmount(record, key), month: key })));
 const cardDetailTerms = ['주유', '기름', '교통', '차량', '식비', '장보기', '주거', '관리비', '통신', '구독', '쇼핑', '의료', '건강', '미용', '문화', '여가', '여행', '숙박', '경조사', '선물', '보험', '금융', '교육', '자기계발', '반려동물'];
 const cardOwner = person => person === 's' ? '선영' : person === 'common' ? '공용' : '용현';
 const monthSeries = (period, get) => monthKeys(period).map(key => ({ key, ...get(monthRange(key)) }));
@@ -228,3 +228,4 @@ function deliveryAnswer(q, context, period, now) {
   if (/수익|수입|벌었|배달료|정산/.test(q)) return answer(rows.earnings.length ? `${prefix} 수익 현황입니다.\n총 부업 수익 ${won(sums.payout)}\n쿠팡이츠 ${won(byPlatform('쿠팡이츠'))} · 배민커넥트 ${won(byPlatform('배민커넥트'))}\n운영비 ${won(sums.expenses)}\n순현금수익 ${won(sums.net)}` : `${period.label} 부업 수익 기록이 없습니다.`);
   return answer(noSupport);
 }
+

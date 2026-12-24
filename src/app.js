@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebas
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import { getFirestore, collection, doc, getDoc, onSnapshot, query, limit, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
-import { won, monthKey, monthOf, validDate, integer, validateDelivery, deliveryTotals, recovery, householdTotals, validateTransaction, recurringOccurrences, expectedIncomeDate, csvCell } from './model.js';
+import { won, monthKey, monthOf, validDate, integer, validateDelivery, deliveryTotals, recovery, householdTotals, validateTransaction, recurringOccurrences, expectedIncomeDate, csvCell } from './model.js?v=calendar1';
 
 const root = document.getElementById('app');
 const dialog = document.getElementById('recordDialog');
@@ -29,7 +29,7 @@ const currencyNumber = value => {
   const digits = String(value ?? '').replace(/\D/g, '');
   return digits ? Number(digits) : 0;
 };
-const allTransactions = key => [...state.transactions.filter(t => monthOf(t.date) === key), ...recurringOccurrences(state.rules, state.transactions, key)];
+const allTransactions = key => [...state.transactions.filter(t => monthOf(t.date) === key), ...recurringOccurrences(state.rules, state.transactions, key, state.household?.recurringSkips)];
 const house = key => householdTotals(allTransactions(key), key);
 const money = value => won(value);
 const byDate = (a, b) => (b.workDate || b.date).localeCompare(a.workDate || a.date);
@@ -201,7 +201,7 @@ function cardMonthlyAmount(record) {
   const elapsed = installmentElapsedMonths(record), regular = Math.round(record.amount / record.installmentMonths);
   return elapsed === record.installmentMonths - 1 ? record.amount - regular * (record.installmentMonths - 1) : regular;
 }
-const cardRows = card => state.cardDetails.filter(record => record.cardKey === card.key && (monthOf(record.date) === selectedMonth() || installmentActive(record))).sort((a, b) => b.date.localeCompare(a.date)).map(record => ({ ...record, amount: cardMonthlyAmount(record), memo: [record.memo, record.paymentType === 'installment' ? `${installmentLabel(record)} · 총 ${money(record.amount)}` : ''].filter(Boolean).join(' · ') }));
+const cardRows = card => state.cardDetails.filter(record => record.cardKey === card.key && (monthOf(record.date) === selectedMonth() || (installmentActive(record) && !state.household?.installmentSkips?.[selectedMonth()]?.includes(record.id)))).sort((a, b) => b.date.localeCompare(a.date)).map(record => ({ ...record, amount: cardMonthlyAmount(record), memo: [record.memo, record.paymentType === 'installment' ? `${installmentLabel(record)} · 총 ${money(record.amount)}` : ''].filter(Boolean).join(' · ') }));
 function installmentLabel(record) {
   if (record.paymentType !== 'installment' || !record.installmentMonths) return '일시불';
   const elapsed = Math.max(0, installmentElapsedMonths(record));
@@ -293,7 +293,7 @@ function render() {
     chatLoading = import('./chat-widget.js?v=20261105-4').then(({ mountChatbot }) => {
       if (state.status === 'ready' && !chatWidget) chatWidget = mountChatbot(() => ({
         status: state.status, year: state.year, month: state.month, offline: state.offline,
-        deliveryEnabled: hasDelivery(), transactions: state.transactions, rules: state.rules, cardDetails: state.cardDetails,
+        deliveryEnabled: hasDelivery(), transactions: state.transactions, rules: state.rules, recurringSkips: state.household?.recurringSkips, installmentSkips: state.household?.installmentSkips, cardDetails: state.cardDetails,
         earnings: state.earnings, expenses: [], investments: state.investments
       }));
     }).catch(failure).finally(() => { chatLoading = null; });
@@ -668,3 +668,4 @@ document.addEventListener('submit', async event => {
 dialog.addEventListener('click', event => { if (event.target === dialog) closeDialog(); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && dialog.classList.contains('open')) closeDialog(); });
 if (state.status === 'loading') authScreen();
+
