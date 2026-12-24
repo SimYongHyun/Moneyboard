@@ -70,9 +70,10 @@ async function pageAt(browser, width) {
     route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: name.includes('firebase-app') ? appModule : name.includes('firebase-auth') ? authModule : firestoreModule });
   });
   const page = await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-11-05T03:00:00Z'));
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await page.goto(base + "/?classic", { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: '이번 달 우리집 머니보드' }).waitFor();
   assert.deepEqual(errors, []);
   return { context, page, errors };
@@ -194,7 +195,7 @@ test('승인되지 않은 계정에서는 챗봇이 생성되지 않는다', asy
       route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: name.includes('firebase-app') ? appModule : name.includes('firebase-auth') ? authModule.replace("uid:'test-y'", "uid:'outsider'") : firestoreModule });
     });
     const page = await context.newPage();
-    await page.goto(base);
+    await page.goto(base + "/?classic");
     await page.getByText('승인되지 않은 계정입니다.', { exact: false }).waitFor();
     assert.equal(await page.locator('#moneyboard-chat').count(), 0);
     await context.close();
@@ -370,7 +371,7 @@ test('Firebase 설정 전에는 거래 금액을 표시하지 않는다', async 
       route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: name.includes('firebase-app') ? appModule : name.includes('firebase-auth') ? authModule : firestoreModule });
     });
     const page = await context.newPage();
-    await page.goto(base);
+    await page.goto(base + "/?classic");
     await page.getByText('Firebase 웹 설정을 입력해 주세요.').waitFor();
     assert.equal(await page.locator('.family-card').count(), 0);
     assert.match(await page.locator('.notice-right').innerText(), /설정 필요/);
@@ -378,4 +379,52 @@ test('Firebase 설정 전에는 거래 금액을 표시하지 않는다', async 
   } finally { await browser.close(); }
 });
 
+test('두런 기본 화면 · 급여 기간 · 카드 청구액 저장', {timeout:30000}, async () => {
+ const browser = await launchBrowser();
+ try {
+  const page = await browser.newPage({viewport:{width:390,height:850}});
+  page.setDefaultTimeout(6000);
+  page.on('pageerror', e=>console.error(e.message));
+  await page.clock.setFixedTime(new Date('2026-11-05T03:00:00Z'));
+  await page.route('**/firebase-config.js',route=>route.fulfill({contentType:'text/javascript',body:'export const firebaseConfig={}' }));
+  const f = firestoreModule + `
+  export async function getDocsFromServer(ref){return snapshot(ref)}
+  export async function runTransaction(db,cb){
+    const ops=[];
+    await cb({get:async ref=>{const parts=ref.path.split('/'),id=parts.pop(),rec=data.get(parts.join('/')).find(x=>x.id===id);return {exists:()=>!!rec,data:()=>rec}},
+      set:(ref,value)=>ops.push([ref,value]),update:(ref,value)=>ops.push([ref,value]),delete:ref=>ops.push([ref,null,true])});
+    ops.forEach(args=>mutate(...args))
+  }`;
+  await page.route('https://www.gstatic.com/firebasejs/13.1.0/firebase-*.js',route=>{
+    const url=route.request().url();
+    return route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:url.includes('firebase-app')?appModule:url.includes('firebase-auth')?authModule.replace('getAuth(){return {}}',"getAuth(){return {currentUser:{uid:'test-y'}}}"):f})
+  });
+  await page.goto(base);
+  assert.equal(await page.innerText('.money'),'10,300원');
+  assert.equal(await page.innerText('nav button:first-child'),'한눈에 보기');
+  await page.click('#write');
+  assert.equal(await page.innerText('#stat1'),'7,700원');
+  await page.click('.s1 [data-card]');
+  const card=page.locator('#lines1 .item').last();
+  await card.locator('[data-f=t]').fill('테스트카드');
+  await card.locator('[data-f=v]').fill('1234');
+  await card.locator('[data-f=note]').fill('할부 500원');
+  await page.click('#savebook');
+  await page.waitForSelector('#savebook:disabled');
+  assert.equal(await page.innerText('#card1'),'1,234원');
+  assert.equal(await page.innerText('#stat3'),'9,066원');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.click('#overview');
+  assert.equal(await page.innerText('.money'),'9,066원');
+  await page.click('#write');
+  await page.locator('#lines1 .item').filter({has:page.locator('.credit')}).locator('[data-f=paid]').selectOption('1');
+  await page.click('#savebook');
+  await page.waitForSelector('#savebook:disabled');
+  assert.equal(await page.innerText('#stat2'),'6,500원');
+ }finally{await browser.close()}
+});
+
 test.after(async () => server.close());
+
+
+
