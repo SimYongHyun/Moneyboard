@@ -68,6 +68,23 @@ export function makeLoans({db,$,esc,won,fmt,uid,current,shift,modal,toast,parseM
   modal(p?'상환 기록 삭제':'대출 삭제','<p>'+esc(warning)+'</p><p>삭제 후에는 복구할 수 없습니다.</p>',async()=>persist(l,p?{...l,payments:l.payments.filter(x=>x.id!==p.id)}:null),'삭제하기')
  }
  function loan(l){
+  const recorded=l?paid(l,period)-l.opening:0
+  const later=l?paid(l)-paid(l,period):0
+  function calculate(){
+   const original=$('principal'),balance=$('remaining'),result=$('computedPaid')
+   const principal=parseMoney(original),remaining=parseMoney(balance)
+   const total=principal-remaining
+   let error=''
+   if(!original.value||!balance.value)error='두 금액을 모두 입력해 주세요.'
+   else if(!original.validity.valid||!balance.validity.valid)error='원 단위로 입력해 주세요.'
+   else if(principal<=0)error='빌린 원금은 1원 이상이어야 합니다.'
+   else if(remaining<0||remaining>principal)error='남은 원금은 0원부터 빌린 원금까지 입력할 수 있습니다.'
+   else if(total<recorded)error='월별로 기록한 상환 원금 '+won(recorded)+'보다 갚은 원금이 적습니다. 상환 내역을 확인해 주세요.'
+   else if(remaining<later)error='이후에 기록한 상환 원금 '+won(later)+'보다 잔액이 적습니다.'
+   result.textContent=error?'—':won(total)
+   $('error').textContent=original.value&&balance.value?error:''
+   return {principal,opening:total-recorded,error}
+  }
   modal(l?'대출 수정':'대출 추가',`
    <label>은행명<input id="bankName" required maxlength="40" placeholder="예) 우리은행" list="banks" value="${esc(l?.bank||bank)}"></label>
    <datalist id="banks">${[...new Set(items.map(v=>v.bank))].map(b=>option(b,b)).join('')}</datalist>
@@ -75,13 +92,20 @@ export function makeLoans({db,$,esc,won,fmt,uid,current,shift,modal,toast,parseM
    <div class="loanPair"><label>대출자<select id="borrower">${borrowers.map((k,i)=>option(k,names[i],l?.borrower||'both')).join('')}</select></label>
    <label>대출 시작월${pickMonth('loanStart',l?.start||period)}</label></div>
    ${field('principal','처음 빌린 원금 (원)',l?.principal)}
-   ${field('opening','이미 갚은 원금 (원)',l?.opening)}
-   <p>월별로 따로 기록하지 않은 상환 원금만 적어 주세요. 이 금액은 시작월부터 반영됩니다.</p>
+   <label>남은 원금 (원)<input id="remaining" required data-loan-amount inputmode="numeric" placeholder="현재 대출 잔액" value="${l?fmt(l.principal-paid(l,period)):''}"></label>
+   <div class="line" style="margin-top:16px;padding:14px;background:#e3f2eb;color:#155e4d;border-radius:12px"><b>갚은 원금</b><output id="computedPaid" for="principal remaining" style="font-size:18px;font-weight:700">—</output></div>
+   <p>${l?printMonth(period)+' 말 기준입니다. ':''}빌린 원금에서 남은 원금을 빼서 계산합니다. 이자는 제외합니다.</p>
+   ${recorded?'<p>갚은 원금에 월별 상환 기록 '+won(recorded)+'이 포함됩니다.</p>':''}
    ${l?'<button class="danger" type="button" id="removeLoan">대출 삭제</button>':''}`,async()=>{
-   const data={bank:$('bankName').value.trim(),label:$('loanName').value.trim(),borrower:$('borrower').value,start:$('loanStart').value,principal:parseMoney($('principal')),opening:parseMoney($('opening')),payments:l?.payments||[]}
+   const {principal,opening,error}=calculate()
+   if(error)throw problem(error)
+   const data={bank:$('bankName').value.trim(),label:$('loanName').value.trim(),borrower:$('borrower').value,start:$('loanStart').value,principal,opening,payments:l?.payments||[]}
    if(items.some(o=>o.id!==l?.id&&o.bank===data.bank&&o.label===data.label&&o.borrower===data.borrower))throw problem('같은 은행과 대출자에 동일한 이름이 있습니다. 대출명으로 구분해 주세요.')
    await persist(l,data)
   })
+  $('principal').required=true
+  $('principal').oninput=$('remaining').oninput=calculate
+  calculate()
   if(l)$('removeLoan').onclick=()=>remove(l)
  }
  function payment(l,p){
@@ -134,7 +158,7 @@ export function makeLoans({db,$,esc,won,fmt,uid,current,shift,modal,toast,parseM
    <div class="loanList">${banks.map(b=>{
     const group=visible.filter(l=>l.bank===b)
     return group.length?`<section class="card bankGroup"><div class="line bankTop"><h3>${esc(b)}</h3><span>잔액 <b>${won(add(group,l=>l.principal-paid(l,period)))}</b></span></div>${group.map(row).join('')}</section>`:''
-   }).join('')||`<div class="card empty"><h3>${items.length?'이 달에는 조회할 대출이 없습니다.':'첫 대출을 등록해 보세요.'}</h3><p>은행명과 빌린 원금, 이미 갚은 원금을 입력하면 남은 금액을 계산합니다.</p><button class="ghost" id="firstLoan">＋ 대출 추가</button></div>`}</div>
+   }).join('')||`<div class="card empty"><h3>${items.length?'이 달에는 조회할 대출이 없습니다.':'첫 대출을 등록해 보세요.'}</h3><p>처음 빌린 원금과 남은 원금을 입력하면 갚은 원금을 계산합니다.</p><button class="ghost" id="firstLoan">＋ 대출 추가</button></div>`}</div>
    <section class="card loanHistory"><div class="line"><h2>상환 내역</h2><div class="switch"><button id="onlyMonth" aria-pressed="${!showYear}">${+period.slice(-2)}월</button><button id="fullYear" aria-pressed="${showYear}">${period.slice(0,4)}년 전체</button></div></div>
    <div class="loanSummary">원금 <b>${won(add(entries,r=>r.p.amount))}</b> · 이자 <b>${won(add(entries,r=>r.p.interest))}</b> · 총 납부 <b>${won(add(entries,r=>r.p.amount+r.p.interest))}</b></div>
    ${entries.map(({l,p},i)=>`<button class="payRow" data-payment="${i}"><span>${p.month.replace('-','.')}</span><span>${esc(l.bank)} · ${esc(l.label)}<small>${esc(name(l))} ${esc(p.note)}</small></span><span>원금 ${won(p.amount)}<small>이자 ${won(p.interest)}</small></span><span>수정</span></button>`).join('')||'<div class="empty">선택한 기간에 등록한 상환 기록이 없습니다.</div>'}</section>

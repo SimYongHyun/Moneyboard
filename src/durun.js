@@ -1,4 +1,4 @@
-import {makeLoans} from './loans.js?v=1'
+import {makeLoans} from './loans.js?v=2'
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js'
 import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js'
 import {getFirestore,doc,collection,getDoc,getDocsFromServer,runTransaction,onSnapshot,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js'
