@@ -21,6 +21,15 @@ service cloud.firestore {
     function month(s) { return s is string && s.matches('^\\d{4}-(0[1-9]|1[0-2])$'); }
     function text(s, max) { return s is string && s.size() <= max; }
     function stamps(d) { return d.createdAt is timestamp && d.updatedAt is timestamp; }
+    function validLoan(d) {
+      return d.keys().hasAll(['bank','label','borrower','start','principal','opening','payments','createdAt','updatedAt'])
+        && d.keys().hasOnly(['bank','label','borrower','start','principal','opening','payments','createdAt','updatedAt'])
+        && text(d.bank,40) && d.bank.size()>0 && text(d.label,60) && d.label.size()>0
+        && d.borrower in ['y','s','both'] && month(d.start)
+        && money(d.principal) && d.principal>0 && money(d.opening) && d.opening<=d.principal
+        && d.payments is list && d.payments.size()<=1500 && stamps(d)
+        && d.updatedAt == request.time;
+    }
     function transaction(d) {
       return d.keys().hasAll(['person','type','title','amount','date','category','paymentMethod','account','memo','paid','paidDate','recurringRuleId','createdAt','updatedAt'])
         && d.keys().hasOnly(['person','type','title','amount','date','category','paymentMethod','account','memo','paid','paidDate','recurringRuleId','sortOrder','createdAt','updatedAt'])
@@ -84,6 +93,13 @@ service cloud.firestore {
     match /households/{hid} {
       allow get: if householdMember(hid);
       allow list, write: if false;
+      match /loans/{id} {
+        allow read, delete: if householdMember(hid);
+        allow create: if householdMember(hid) && validLoan(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if householdMember(hid) && validLoan(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+      }
       match /transactions/{id} {
         allow read: if householdMember(hid);
         allow create: if householdMember(hid) && transaction(request.resource.data);
@@ -154,3 +170,4 @@ service cloud.firestore {
     }
   }
 }
+

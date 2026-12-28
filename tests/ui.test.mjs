@@ -379,7 +379,7 @@ test('Firebase 설정 전에는 거래 금액을 표시하지 않는다', async 
   } finally { await browser.close(); }
 });
 
-test('두런 기본 화면 · 달력 월 · 카드 청구액 저장', {timeout:30000}, async () => {
+test('두런 기본 화면 · 달력 월 · 카드 청구액 및 대출 상환 관리', {timeout:60000}, async () => {
  const browser = await launchBrowser();
  try {
   const page = await browser.newPage({viewport:{width:390,height:850}});
@@ -391,7 +391,7 @@ test('두런 기본 화면 · 달력 월 · 카드 청구액 저장', {timeout:3
   export async function getDocsFromServer(ref){return snapshot(ref)}
   export async function runTransaction(db,cb){
     const ops=[];
-    await cb({get:async ref=>{const parts=ref.path.split('/'),id=parts.pop(),rec=data.get(parts.join('/')).find(x=>x.id===id);return {exists:()=>!!rec,data:()=>rec}},
+    await cb({get:async ref=>{const parts=ref.path.split('/'),id=parts.pop(),rec=(data.get(parts.join('/'))||[]).find(x=>x.id===id);return {exists:()=>!!rec,data:()=>rec}},
       set:(ref,value)=>ops.push([ref,value]),update:(ref,value)=>ops.push([ref,value]),delete:ref=>ops.push([ref,null,true])});
     ops.forEach(args=>mutate(...args))
   }`;
@@ -470,10 +470,63 @@ test('두런 기본 화면 · 달력 월 · 카드 청구액 저장', {timeout:3
   await page.click('#next');await page.click('#next');
   assert.equal(await page.innerText('#spent'),'0원');
   assert.match(await page.innerText('.report'),/이번 달 기록 없음/);
+  await page.click('#loans')
+  assert.equal(await page.innerText('#loanBalance'),'0원')
+  const saveLoan=async()=>{await page.click('#save');await page.waitForSelector('#modal',{state:'hidden'})}
+  const loan=async(bank,label,total,opening)=>{
+   await page.click('#newLoan')
+   await page.fill('#bankName',bank);await page.fill('#loanName',label)
+   await page.fill('#loanStart','2025-08');await page.fill('#principal',total);await page.fill('#opening',opening)
+   await saveLoan()
+  }
+  await loan('가온은행','주택담보대출','100000000','25000000')
+  assert.equal(await page.innerText('#loanBalance'),'75,000,000원')
+  await page.click('[data-repay]')
+  await page.fill('#repaid','1000000')
+  assert.equal(await page.inputValue('#repaid'),'1,000,000')
+  await page.fill('#interest','150000');await page.fill('#loanNote','정기 납부')
+  await saveLoan()
+  assert.equal(await page.innerText('#loanBalance'),'74,000,000원')
+  await page.click('#loanPrev')
+  assert.equal(await page.innerText('#loanBalance'),'75,000,000원')
+  await page.click('[data-repay]');await page.fill('#repaid','2000000');await saveLoan()
+  await page.click('#loanNext')
+  assert.equal(await page.innerText('#loanBalance'),'72,000,000원')
+  await page.click('#fullYear')
+  assert.equal(await page.locator('.payRow').count(),2)
+  await page.click('[data-payment="0"]');await page.fill('#repaid','80000000');await page.click('#save')
+  assert.match(await page.innerText('#error'),/초과/)
+  await page.fill('#repaid','1500000');await saveLoan()
+  assert.equal(await page.innerText('#loanBalance'),'71,500,000원')
+  await loan('가온은행','신용대출','10000000','3500000')
+  await loan('다온은행','자동차 대출','28000000','7500000')
+  assert.equal(await page.innerText('#loanBalance'),'98,500,000원')
+  assert.equal(await page.locator('.bankGroup').count(),2)
+  await page.waitForTimeout(180)
+  if(process.env.LOAN_SHOT)await page.screenshot({path:'loans.png',fullPage:true})
+  await page.setViewportSize({width:375,height:810})
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  if(process.env.LOAN_SHOT)await page.screenshot({path:'loans-phone.png',fullPage:true})
+  await page.selectOption('#bankFilter','가온은행')
+  assert.equal(await page.innerText('#loanBalance'),'78,000,000원')
+  await page.click('[data-payment="0"]');await page.click('#removePay');await saveLoan()
+  assert.equal(await page.innerText('#loanBalance'),'79,500,000원')
+  await page.locator('[data-edit]').first().click()
+  await page.fill('#loanName','대출명 변경');await saveLoan()
+  assert.match(await page.innerText('.loanList'),/대출명 변경/)
+  await page.locator('[data-edit]').first().click();await page.click('#removeLoan');await saveLoan()
+  assert.equal(await page.locator('.loanRow').count(),1)
+  await page.selectOption('#loanYear','2024')
+  assert.equal(await page.innerText('#loanBalance'),'0원')
+  await page.click('#overview')
+  assert.equal(await page.innerText('.money'),'0원')
+  await page.click('#prev')
+  assert.equal(await page.innerText('.money'),'10,266원')
  }finally{await browser.close()}
 });
 
 test.after(async () => server.close());
+
 
 
 

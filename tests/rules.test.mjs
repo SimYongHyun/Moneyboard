@@ -118,4 +118,19 @@ test('한 승인 계정의 거래가 다른 계정의 실시간 구독에 반영
   await assertSucceeds(setDoc(doc(y, path('realtime')), transaction()));
   assert.equal(await received, 100);
 });
+test('가구 대출은 두 회원만 공유하고 다른 계정은 접근할 수 없다',async()=>{
+  const ref=id=>doc(environment.authenticatedContext(id).firestore(),'households/family/loans/sample')
+  const data={bank:'테스트',label:'시험용',borrower:'both',start:'2026-01',principal:20000000,opening:10000,payments:[],createdAt:serverTimestamp(),updatedAt:serverTimestamp()}
+  await assertFails(getDoc(doc(environment.unauthenticatedContext().firestore(),'households/family/loans/sample')))
+  await assertFails(setDoc(ref('other'),data))
+  await assertFails(setDoc(ref('y'),{...data,opening:21000000}))
+  await assertSucceeds(setDoc(ref('y'),data))
+  await assertSucceeds(getDoc(ref('s')))
+  await assertFails(getDoc(ref('other')))
+  await assertFails(updateDoc(ref('s'),{principal:-1,updatedAt:serverTimestamp()}))
+  await assertSucceeds(updateDoc(ref('s'),{payments:[{id:'p',month:'2026-02',amount:100,interest:5,note:''}],updatedAt:serverTimestamp()}))
+  await assertFails(deleteDoc(ref('other')))
+  await assertSucceeds(deleteDoc(ref('y')))
+})
 test.after(async () => environment.cleanup());
+

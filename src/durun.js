@@ -1,3 +1,4 @@
+import {makeLoans} from './loans.js?v=1'
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js'
 import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js'
 import {getFirestore,doc,collection,getDoc,getDocsFromServer,runTransaction,onSnapshot,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js'
@@ -13,7 +14,9 @@ function gate(message,action){
  $('app').innerHTML='<section class="welcome"><div class="homeArt">'+$('art').innerHTML+'</div><h1>우리 집 가계부</h1><p>'+esc(message)+'</p><button class="primary" id="google">'+(action?'Google로 로그인':'로그아웃')+'</button><a href="?classic">기존 머니보드</a></section>'
  $('google').onclick=async()=>{try{if(action)await signInWithPopup(auth,new GoogleAuthProvider());else await signOut(auth)}catch{toast('로그인 창을 확인하고 다시 시도해 주세요.')}}
 }
+let loanView=false
 function detach(){
+ loanView=false;loans.reset();$('loans').classList.remove('active')
  ++session;++gen;stops.forEach(fn=>fn());stops=[];records=[];rules=[];skips={};family=null
  state=draft=null;logged=dirty=writing=historyView=false;document.body.classList.remove('writing')
  $('overview').classList.add('active');$('history').classList.remove('active');$('write').classList.remove('active')
@@ -162,7 +165,7 @@ function billDate(m,d){
 }
 function guard(){return !dirty||confirm('저장하지 않은 변경 사항을 버릴까요?')}
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
-$('write').onclick=()=>{if(!logged||!state||writing||busy)return;writing=true;load(current())}
+$('write').onclick=()=>{if(!logged||!state||writing||busy)return;loanView=false;writing=true;load(current())}
 function mark(){dirty=true;++gen;$('savebook').disabled=false;$('unsaved').textContent='저장 전 변경 사항';$('unsaved').className='dirty';updateNumbers()}
 function updateNumbers(){
  const income=draft.pay[0]+draft.pay[1],spent=sum(draft.rows)
@@ -213,7 +216,7 @@ function parseMoney(x){
  x.setCustomValidity(!valid?'원 단위 숫자 11자리 이내로 입력하세요.':negative?'월급은 0원 이상으로 입력해 주세요.':'')
  return valid&&!negative?Number(v):0
 }
-const amountSelector='input[data-pay],input[data-f="v"],#p0,#p1,#value'
+const amountSelector='input[data-pay],input[data-f="v"],#p0,#p1,#value,input[data-loan-amount]'
 function formatAmount(x){
  const raw=x.value,n=parseMoney(x)
  if(x.validity.customError)return
@@ -307,7 +310,18 @@ async function load(m,quiet=false){
  dirty=false;month=m;state=next;render()
  }catch(e){onError(e)}
 }
+const loans=makeLoans({db,$,esc,won,fmt,uid,current,shift,modal,toast,parseMoney,problem,names,active:()=>logged&&loanView})
+$('loans').onclick=()=>{
+ if(!state||!logged||busy||!guard())return
+ dirty=false;writing=historyView=false;loanView=true;loans.start(family);render()
+}
 function render(){
+ $('loans').classList.toggle('active',loanView)
+ if(loanView){
+  document.body.classList.remove('writing')
+  for(const k of ['overview','history','write'])$(k).classList.remove('active')
+  return loans.render()
+ }
  document.body.classList.toggle('writing',writing)
  $('app').hidden=false
  $('write').classList.toggle('active',writing)
@@ -327,7 +341,7 @@ function render(){
  $('pay').onclick=salary
  $('csv').onclick=csv;list()
 }
-function view(flag){if(!state||!logged||busy||!guard())return;dirty=false;writing=false;historyView=flag;render()}
+function view(flag){if(!state||!logged||busy||!guard())return;dirty=false;loanView=false;writing=false;historyView=flag;render()}
 $('overview').onclick=()=>view(false);$('history').onclick=()=>view(true)
 const percent=(value,total)=>total>0?(Math.round(1000*value/total)/10)+'%':'—'
 let breakdown='category'
