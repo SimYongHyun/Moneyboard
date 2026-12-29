@@ -1,0 +1,22 @@
+/* Keep the classic ledger's dense tables and use the same surface colors. */
+:root{--bg:#f2f4f6;--ink:#191f28;--muted:#6b7684;--blue:#287af1;--blue-soft:#eaf3ff;--line:#e9edf2;--shadow:0 3px 14px #21396206}
+body,.mock-app,.mock-app .app-main{background:var(--bg);color:var(--ink);font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+.preview-notice{background:white;color:var(--ink);border-color:var(--line);flex-direction:row;align-items:center;min-height:54px}
+.preview-notice b{font-size:19px;letter-spacing:-1px}
+.preview-notice .notice-right{color:#596575;font-size:12px}
+.preview-notice+div a{display:inline-block;color:#1766d4;padding:8px;font-weight:650;text-decoration:none}
+.sidebar .logo{color:var(--blue);font-size:21px}
+.sidebar .side-nav button{border-radius:12px;min-height:44px;color:#4e5968}
+.sidebar .side-nav button.active,.side-footer,.ledger-panel .ledger-panel-head,.ledger-panel.pink .ledger-panel-head{background:var(--blue-soft);color:#175dbd}
+.app-main .card,.app-main .surface,.app-main .ledger-panel{border:1px solid var(--line);border-radius:19px;box-shadow:var(--shadow)}
+.app-main .family-card.feature{background:linear-gradient(110deg,#fff 22%,#edf5ff);border-color:transparent}
+.family-card.feature .primary-amount,.app-main .ledger-panel-head strong{color:#1c69d8}
+.app-main .avatar.pink{background:#eef0ff;color:#465dcc}
+#app .pill-btn{border-radius:10px;min-height:36px}
+#app .ledger-table th{background:#f6f8fb;color:#596575}
+#app .ledger-table td.memo{white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.55;color:#596575}
+#app .ledger-table tbody tr:hover{background:#f6faff}
+.dialog{border-radius:22px}.dialog :is(input,textarea,select){background:#f4f6f9;border-radius:11px;min-height:44px}
+.dialog textarea{min-height:90px;line-height:1.55;resize:vertical}
+.dialog :is(input,textarea,select):focus{background:white;outline:2px solid #3182f6}
+.mb-chat-head,.mb-chat-fab,.mb-chat-send{background:var(--blue);color:white}

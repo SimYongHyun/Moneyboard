@@ -13,11 +13,12 @@ const problem=message=>Object.assign(Error(message),{status:400})
 function gate(message,action){
  $('modal').close();$('fields').replaceChildren();$('account').replaceChildren()
  $('app').hidden=false
- $('app').innerHTML='<section class="welcome"><div class="homeArt">'+$('art').innerHTML+'</div><h1>우리 집 가계부</h1><p>'+esc(message)+'</p><button class="primary" id="google">'+(action?'Google로 로그인':'로그아웃')+'</button><a href="?classic">기존 머니보드</a></section>'
+ $('app').innerHTML='<section class="welcome"><div class="homeArt">'+$('art').innerHTML+'</div><h1>가계부</h1><p>'+esc(message)+'</p><button class="primary" id="google">'+(action?'Google로 로그인':'로그아웃')+'</button><a href="?classic">클래식 화면</a></section>'
  $('google').onclick=async()=>{try{if(action)await signInWithPopup(auth,new GoogleAuthProvider());else await signOut(auth)}catch{toast('로그인 창을 확인하고 다시 시도해 주세요.')}}
 }
 let loanView=false
 function detach(){
+ noteObserver.disconnect()
  loanView=false;loans.reset();$('loans').classList.remove('active')
  ++session;++gen;stops.forEach(fn=>fn());stops=[];records=[];rules=[];skips={};family=null
  state=draft=null;logged=dirty=writing=historyView=false;document.body.classList.remove('writing')
@@ -25,7 +26,7 @@ function detach(){
  $('app').replaceChildren();$('account').replaceChildren();$('modal').close();$('fields').replaceChildren()
 }
 function account(){
- $('account').innerHTML='<a class="link" href="?classic">기존 머니보드</a><button class="ghost" id="exit">로그아웃</button>'
+ $('account').innerHTML='<a class="link" href="?classic">클래식 화면</a><button class="ghost" id="exit">로그아웃</button>'
  $('exit').onclick=async()=>{if(!busy&&guard())try{await signOut(auth)}catch{toast('로그아웃하지 못했습니다.')}}
 }
 function startAuth(){
@@ -93,7 +94,7 @@ function changes(data){
  const ranks=sheetRanks(data)
  const ops=[],before=new Map(state.data.rows.map(r=>[r.id,r])),newIds=new Set(data.rows.map(r=>r.id))
  function push(old,id,value){
- if(old?.recurringRuleId&&(!value||('date' in value&&value.date!==old.date)))throw problem('반복 거래 삭제와 일정 변경은 기존 머니보드에서 해 주세요.')
+ if(old?.recurringRuleId&&(!value||('date' in value&&value.date!==old.date)))throw problem('반복 거래 삭제와 일정 변경은 클래식 화면에서 해 주세요.')
  const key=old?.virtual?old.recurringRuleId+'_'+old.date.slice(0,7):id
  ops.push({old,key,value,rule:old?.virtual?state.ruleById.get(old.recurringRuleId):null})
  }
@@ -120,7 +121,7 @@ function changes(data){
  const person=i?'s':'y',id=(month.startsWith('2027-')?'durun_salary_v2_':'durun_salary_')+month+'_'+person
  const entries=state.income[i],existing=entries.find(x=>x.id===id)||entries.find(x=>/^(월급|급여|월급 수령)$/.test(x.title))
  const amount=data.pay[i]-state.data.pay[i]+(existing?.amount||0)
- if(amount<0)throw problem('기존 수입보다 낮은 금액은 기존 머니보드에서 해당 수입을 수정하세요.')
+ if(amount<0)throw problem('기존 수입보다 낮은 금액은 클래식 화면에서 해당 수입을 수정하세요.')
  push(existing,existing?.id||id,existing?{amount}:{person,type:'income',title:'월급',amount,date:payday(),category:'급여',paymentMethod:'',account:'',memo:'',paid:true,paidDate:payday(),recurringRuleId:''})
  }
  return ops
@@ -163,7 +164,7 @@ async function saveData(data){
 
 const $=id=>document.getElementById(id)
 const cats=['식비','주거·공과금','교통·차량','생활용품','카페·간식','쇼핑·미용','통신·구독','보험','건강·의료','교육·육아','여행·여가','경조사','대출 상환','저축·투자','반려동물','기타','신용카드']
-const colors=['#248567','#e7a845','#5d90ca','#9081cc','#b87d51','#d08091','#538895','#698c54','#ca6d51','#597db0','#9471aa','#88a958','#627d87','#328678','#e39a52','#99a6a1','#3969a6']
+const colors=['#3182f6','#5d78d9','#43b4e9','#8871e6','#b87d51','#d08091','#538895','#698c54','#ca6d51','#597db0','#9471aa','#88a958','#627d87','#328678','#e39a52','#99a6a1','#3969a6']
 const paths={plus:'M12 5v14M5 12h14',prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6',edit:'M4 20l4-1L20 7l-4-4L4 15zM13 6l4 4',wallet:'M20 9V6H5a2 2 0 010-4h12v4M3 4v14q0 2 2 2h15v-5M21 10h-6v5h6z',0:'M4 3v6q0 4 4 4t4-4V3M8 3v18M19 21V3q-5 3-4 11h4',1:'M3 11l9-8 9 8M5 10v11h14V10M10 21v-7h4v7',2:'M3 16v-5l3-7h12l3 7v6H3ZM3 10h18M6 17v3m12-3v3M7 14h1m8 0h1',3:'M3 4h2l3 12h10l3-9H6M9 20h1m7 0h1',4:'M3 8h14v7q0 5-7 5t-7-5zM17 9q8 0 2 6h-2M7 3v2m5-2v2',5:'M4 8h16l1 13H3zM8 11V7a4 4 0 018 0v4',etc:'M5 4h14v17l-4-2-3 2-3-2-4 2ZM9 9h6m-6 5h4'}
 const icon=(k,size=18)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+(paths[k]||paths.etc)+'"/></svg>'
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -203,24 +204,34 @@ function updateNumbers(){
 }
 function sheet(w){
  return `<section class="sheet s${w}"><h2><span>${+month.slice(5)}월 ${esc(names[w])} 지출 내역 <small id="count${w}"></small></span><b id="sub${w}"></b></h2>
- <div class="brow labels"><span>내용 / 항목</span><span>금액 (원)</span><span>일정</span><span>은행</span><span>납부 여부</span><span>비고</span><span></span></div>
+ 
  <div id="lines${w}"></div><div class="addrow"><button data-new="${w}" data-card="1">＋ 카드 추가</button><button data-new="${w}">＋ 일반 지출</button></div>
  <div class="bookfoot"><div>카드 합계 <b id="card${w}"></b></div><div>미완료 <b id="pending${w}"></b></div>
  ${w===2?'':`<label>월급 등 수입 (원)<input class="salarybox" inputmode="numeric" value="${fmt(draft.pay[w])}" data-pay="${w}"></label><div class="net">개인 잔액 <b id="net${w}"></b></div>`}</div></section>`
 }
-function resizeNotes(el){el.style.height='auto';el.style.height=Math.max(44,el.scrollHeight+3)+'px'}
+function resizeNotes(el){
+ el.style.height='auto'
+ el.style.height=(el.scrollHeight+2)+'px'
+}
+const noteWidths=new WeakMap()
+const noteObserver=new ResizeObserver(entries=>{
+ for(const {target,contentRect} of entries){
+ if(noteWidths.get(target)===contentRect.width)continue
+ noteWidths.set(target,contentRect.width);resizeNotes(target)
+ }
+})
 function paintRow(r){
  const el=document.createElement('div'),day=r.day??Number(r.date.slice(-2))
  el.className='brow item';el.dataset.id=r.id
- el.innerHTML=`<div class="n"><input data-f="t" aria-label="내용" maxlength="100" placeholder="${r.c===16?'카드명':'내용'}" value="${esc(r.t)}"><select aria-label="항목" data-f="c" class="${r.c===16?'credit':''}">${options(cats,r.c)}</select></div>
- <div class="v"><input data-f="v" aria-label="금액" inputmode="numeric" placeholder="0" value="${r.v?fmt(r.v):''}"></div>
- <div class="d"><select data-f="day" aria-label="결제일">${options(['미정',...Array.from({length:31},(_,i)=>i+1+'일')],day)}</select></div>
- <div class="b"><input data-f="bank" aria-label="은행" maxlength="80" placeholder="은행명" value="${esc(r.bank||'')}"></div>
- <div class="p"><select data-f="paid" aria-label="납부 여부" class="${r.paid?'done':''}">${options(['미완료','완료'],r.paid?1:0)}</select></div>
- <div class="m"><textarea rows="2" data-f="note" aria-label="비고" maxlength="150" placeholder="${r.c===16?'일시불, 할부 내역':'비고'}">${esc(r.note||'')}</textarea></div><div class="rowActions">
+ el.innerHTML=`<div class="n"><small>내용</small><input data-f="t" aria-label="내용" maxlength="100" placeholder="${r.c===16?'카드명':'내용'}" value="${esc(r.t)}"></div><div class="category"><small>항목</small><select aria-label="항목" data-f="c" class="${r.c===16?'credit':''}">${options(cats,r.c)}</select></div>
+ <div class="v"><small>금액 (원)</small><input data-f="v" aria-label="금액" inputmode="numeric" placeholder="0" value="${r.v?fmt(r.v):''}"></div>
+ <div class="d"><small>결제일</small><select data-f="day" aria-label="결제일">${options(['미정',...Array.from({length:31},(_,i)=>i+1+'일')],day)}</select></div>
+ <div class="b"><small>은행</small><input data-f="bank" aria-label="은행" maxlength="80" placeholder="은행명" value="${esc(r.bank||'')}"></div>
+ <div class="p"><small>납부 여부</small><select data-f="paid" aria-label="납부 여부" class="${r.paid?'done':''}">${options(['미완료','완료'],r.paid?1:0)}</select></div>
+ <div class="m"><small>비고</small><textarea rows="1" data-f="note" aria-label="비고" maxlength="150" placeholder="${r.c===16?'일시불, 할부 내역':'메모 입력'}">${esc(r.note||'')}</textarea></div><div class="rowActions">
  <button type="button" data-move="-1" title="위로 이동" aria-label="위로 이동">↑</button>
  <button type="button" data-move="1" title="아래로 이동" aria-label="아래로 이동">↓</button>
- <button type="button" class="remove"  title="행 삭제" aria-label="행 삭제">×</button></div>`
+ <button type="button" class="remove"  title="행 삭제" aria-label="행 삭제"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>`
  const list=$('lines'+r.w)
  list.append(el)
  for(const button of el.querySelectorAll('[data-move]'))button.onclick=()=>{
@@ -238,8 +249,8 @@ function paintRow(r){
  focus?.focus({preventScroll:true})
  el.scrollIntoView({block:'nearest'})
  }
- resizeNotes(el.querySelector('textarea'))
- el.querySelector('.remove').onclick=()=>{if((r.t||r.v||r.note)&&!confirm('이 행을 삭제할까요?'))return;draft.rows=draft.rows.filter(x=>x!==r);el.remove();mark()}
+ noteObserver.observe(el.querySelector('textarea'))
+ el.querySelector('.remove').onclick=()=>{if((r.t||r.v||r.note)&&!confirm('이 행을 삭제할까요?'))return;draft.rows=draft.rows.filter(x=>x!==r);noteObserver.unobserve(el.querySelector('textarea'));el.remove();mark()}
  el.oninput=e=>{
  const x=e.target,f=x.dataset.f
  if(f==='c'){r.c=+x.value;x.classList.toggle('credit',r.c===16)}
@@ -288,9 +299,9 @@ function renderBook(){
  const [y,k]=month.split('-');draft=JSON.parse(JSON.stringify(state.data))
  $('app').innerHTML=`<div class="book"><div class="line top"><div><div class="center"><h1>${y}년 ${+k}월</h1><button class="arrow" id="prev" aria-label="이전 달">${icon('prev')}</button><button class="arrow" id="next" aria-label="다음 달">${icon('next')}</button></div><span class="period">${start().replaceAll('-','.')} ~ ${end().replaceAll('-','.')}</span></div><button class="ghost" id="csv">CSV 저장 ↓</button></div>
  <div class="totals">${['합산 수입','총지출','미완료 금액','남은 금액'].map((t,i)=>'<div><small>'+t+'</small><b id="stat'+i+'"></b></div>').join('')}</div>
- <div class="guide"><span><b>카드별 월 청구액을 한 줄씩</b> 입력하세요. 비고에 적은 일시불·할부 금액은 합산하지 않습니다. ↑ ↓로 순서를 바꾼 뒤 변경 저장을 눌러 주세요.</span><div class="center" style="flex-wrap:wrap"><button class="ghost" id="template">기본 항목 넣기</button><button class="ghost" id="repeat">지난달 항목 불러오기</button></div></div>
+ <div class="guide"><span>카드별 청구액은 한 줄씩 입력하세요. 비고에 적은 금액은 합산되지 않아요.</span><div class="center" style="flex-wrap:wrap"><button class="ghost" id="template">기본 항목 넣기</button><button class="ghost" id="repeat">지난달 항목 불러오기</button></div></div>
  <div class="sheets">${[0,1,2].map(sheet).join('')}</div>
- <div class="writebar"><div><small id="unsaved">공유 가계부</small><button class="link" id="reset">되돌리기</button><button class="primary" id="savebook" disabled>변경 저장</button></div></div>
+ <div class="writebar"><div><small id="unsaved">저장된 상태</small><button class="link" id="reset">되돌리기</button><button class="primary" id="savebook" disabled>변경 저장</button></div></div>
  <small>남은 금액은 납부 여부와 관계없이 전체 지출을 뺀 금액입니다. 개인 잔액에는 공동 지출을 포함하지 않습니다. 결제일이 없는 달에는 말일을 적용합니다.</small></div>`
  draft.rows.forEach(paintRow);updateNumbers()
  $('prev').onclick=()=>load(shift(month,-1));$('next').onclick=()=>load(shift(month,1))
@@ -357,6 +368,7 @@ $('loans').onclick=()=>{
  dirty=false;writing=historyView=false;loanView=true;loans.start(family);render()
 }
 function render(){
+ noteObserver.disconnect()
  $('loans').classList.toggle('active',loanView)
  if(loanView){
   document.body.classList.remove('writing')
@@ -375,7 +387,7 @@ function render(){
  if(historyView)return renderReport()
  $('app').innerHTML=`<div class="line top"><div><div class="center"><h1>${y}년 ${+k}월</h1><button class="arrow" id="prev" aria-label="이전 달">${icon('prev')}</button><button class="arrow" id="next" aria-label="다음 달">${icon('next')}</button></div><span class="period">${start().replaceAll('-','.')} ~ ${end().replaceAll('-','.')}</span></div><button class="primary" id="add">${icon('plus',20)} 지출 추가</button></div>`+
  `<section class="grid"><div class="card hero">${$('art').innerHTML}<div><h3 class="center">${icon('wallet',21)} 남은 금액</h3><div class="money ${balance<0?'neg':''}">${balance.toLocaleString('ko-KR')}<span>원</span></div></div><div class="track"><div class="stats"><div class="line">합산 수입 <b>${won(income)}</b></div><div class="line">총지출 <b>${won(spent)}</b></div></div><div class="meter"><div style="width:${Math.min(100,Math.max(0,ratio))}%"></div></div><small>${income?'수입의 '+ratio+'% 사용':'월급을 입력해 주세요'}</small></div></div>
- <div class="card summary"><div class="line"><h2>우리의 월급과 수입</h2><button class="link" id="pay">${icon('edit',16)} 월급 입력</button></div>${pay.map((p,i)=>`<div class="row"><span class="who"><span class="avatar p${i}">${esc(names[i][0])}</span>${esc(names[i])}</span><b>${won(p)}</b></div>`).join('')}<div class="line detail">${names.map((name,i)=>`<div><small>${esc(name)} 지출</small><b>${won(sum(rows.filter(r=>r.w===i)))}</b></div>`).join('')}</div></div></section>`+
+ <div class="card summary"><div class="line"><h2>월별 수입</h2><button class="link" id="pay">${icon('edit',16)} 월급 입력</button></div>${pay.map((p,i)=>`<div class="row"><span class="who"><span class="avatar p${i}">${esc(names[i][0])}</span>${esc(names[i])}</span><b>${won(p)}</b></div>`).join('')}<div class="line detail">${names.map((name,i)=>`<div><small>${esc(name)} 지출</small><b>${won(sum(rows.filter(r=>r.w===i)))}</b></div>`).join('')}</div></div></section>`+
  `<section><div id="list"></div></section>
  <footer class="line"><span>매월 1일~말일 기준 · 카드 상세와 내부 이체 제외 · 저축과 대출 원금 포함</span><button class="link" id="csv">이번 달 CSV 저장 ↓</button></footer>`
  $('prev').onclick=()=>load(shift(month,-1));$('next').onclick=()=>load(next);$('add').onclick=()=>expense()
@@ -395,7 +407,7 @@ function renderReport(){
  })
  const prev=months[4],change=spent-prev.v,compare=has&&prev.n>0
  const maximum=Math.max(1,...months.map(x=>Math.abs(x.v)))
- const groups=names.map((name,i)=>({name,color:['#147763','#e4a342','#8473bf'][i],v:sum(rows.filter(r=>r.w===i))}))
+ const groups=names.map((name,i)=>({name,color:['#3182f6','#6cc4fc','#5968cb'][i],v:sum(rows.filter(r=>r.w===i))}))
  const base=items=>items.reduce((t,g)=>t+Math.max(0,g.v),0)
  const positive=base(groups),open=rows.filter(r=>!r.paid)
  const delta=compare?(change===0?'변동 없음':won(Math.abs(change))+(change>0?' 증가':' 감소')):has?'전월 기록 없음':'이번 달 기록 없음'
@@ -421,7 +433,7 @@ function renderReport(){
  <div class="share">${groups.map(g=>`<i style="width:${positive?100*Math.max(0,g.v)/positive:0}%;background:${g.color}"></i>`).join('')}</div>
  ${groups.map(g=>legend(g,positive)).join('')}
  <div class="rule"></div><div class="line"><h2>최근 6개월 지출</h2><small>월 선택 가능</small></div>
- <div class="bars">${months.map(({m,v,n})=>`<button aria-label="${m} ${n?won(v):'기록 없음'}" data-month="${m}" title="${n?won(v):'기록 없음'}" aria-pressed="${m===month}"><span>${n?(Math.abs(v)>=10000?fmt(Math.round(v/1000)/10)+'만':fmt(v)):'—'}</span><i style="height:${n?Math.max(3,Math.abs(v)/maximum*95):2}px;background:${!n?'#e3e9e5':v<0?'#dfa04e':m===month?'#15745d':'#aedacc'}"></i>${+m.slice(-2)}월</button>`).join('')}</div>
+ <div class="bars">${months.map(({m,v,n})=>`<button aria-label="${m} ${n?won(v):'기록 없음'}" data-month="${m}" title="${n?won(v):'기록 없음'}" aria-pressed="${m===month}"><span>${n?(Math.abs(v)>=10000?fmt(Math.round(v/1000)/10)+'만':fmt(v)):'—'}</span><i style="height:${n?Math.max(3,Math.abs(v)/maximum*95):2}px;background:${!n?'#e5e8eb':v<0?'#dfa04e':m===month?'#3182f6':'#b6d6ff'}"></i>${+m.slice(-2)}월</button>`).join('')}</div>
  <small>— 기록 없음${months.some(t=>t.v<0)?' · 주황색은 순환불':''}</small></div></div>
  <div class="card rdetail"><div class="line"><h2>지출 금액순</h2><b id="total"></b></div>
  <div class="filters"><input type="search" id="query" aria-label="사용처 검색" placeholder="사용처 검색"><select id="category" aria-label="항목"><option value="">모든 항목</option>${options(cats)}</select><select id="owner" aria-label="사람"><option value="">전체</option>${options(names)}</select></div>
@@ -444,7 +456,7 @@ function renderReport(){
  const arr=[...items.values()].sort((a,b)=>b.v-a.v),total=base(arr)
  let angle=0
  const stops=arr.filter(x=>x.v>0).map(g=>{const start=angle;angle+=100*g.v/total;return g.color+' '+start+'% '+angle+'%'}).join(',')
- $('donut').innerHTML=`<div class="ring" style="background:${stops?'conic-gradient('+stops+')':'#e9efeb'}"><div><small>${cards?'카드 합계':'총지출'}</small><b>${won(sum(arr))}</b></div></div>`+(arr.map(g=>legend(g,total)).join('')||'<div class="empty">'+(cards?'신용카드 항목이 없습니다.':'이달의 지출 기록이 없습니다.')+'</div>')
+ $('donut').innerHTML=`<div class="ring" style="background:${stops?'conic-gradient('+stops+')':'#f2f4f6'}"><div><small>${cards?'카드 합계':'총지출'}</small><b>${won(sum(arr))}</b></div></div>`+(arr.map(g=>legend(g,total)).join('')||'<div class="empty">'+(cards?'신용카드 항목이 없습니다.':'이달의 지출 기록이 없습니다.')+'</div>')
  }
  $('byCat').onclick=()=>{breakdown='category';draw()};$('byCard').onclick=()=>{breakdown='card';draw()};draw()
  function detail(){
@@ -473,7 +485,7 @@ function chart(rows,spent){
  const total=items.reduce((a,b)=>a+Math.max(0,b.value),0)
  let n=0
  const stops=items.filter(o=>o.value>0).map(o=>{const x=n;n+=100*o.value/total;return o.color+' '+x+'% '+n+'%'}).join(',')
- $('chart').innerHTML=`<div class="ring" style="background:${total?'conic-gradient('+stops+')':'#edf1ee'}"><div><small>총지출</small><b>${won(spent)}</b></div></div>`+items.map(o=>`<div class="line legend"><span><i class="dot" style="background:${o.color}"></i>${o.name}</span><span><b>${won(o.value)}</b><small>${o.value>0?Math.round(o.value*100/total)+'%':'환불'}</small></span></div>`).join('')+(items.length?(items.some(o=>o.value<0)?'<small>비율은 순지출이 양수인 항목 기준입니다.</small>':''):'<div class="empty">지출을 추가하면 비율이 표시됩니다.</div>')
+ $('chart').innerHTML=`<div class="ring" style="background:${total?'conic-gradient('+stops+')':'#f2f4f6'}"><div><small>총지출</small><b>${won(spent)}</b></div></div>`+items.map(o=>`<div class="line legend"><span><i class="dot" style="background:${o.color}"></i>${o.name}</span><span><b>${won(o.value)}</b><small>${o.value>0?Math.round(o.value*100/total)+'%':'환불'}</small></span></div>`).join('')+(items.length?(items.some(o=>o.value<0)?'<small>비율은 순지출이 양수인 항목 기준입니다.</small>':''):'<div class="empty">지출을 추가하면 비율이 표시됩니다.</div>')
 }
 function options(arr,k){return arr.map((t,i)=>'<option value="'+i+'" '+(k===i?'selected':'')+'>'+esc(t)+'</option>').join('')}
 function modal(title,fields,submit,label='저장하기',lock=false){
@@ -503,7 +515,7 @@ function expense(r,owner=user){
 function csv(data=state.data){if(data instanceof Event)data=state.data
  const rows=[['날짜','구분','항목','내용','금액','은행','납부 여부','비고'],...data.pay.map((p,i)=>[payday(),names[i],'월급','실수령액',p,'','','']),...data.rows.map(r=>[r.day===0?'미정':r.date,names[r.w],cats[r.c],r.t,r.v,r.bank||'',r.paid?'완료':'미완료',r.note||''])]
  const text=rows.map(row=>row.map(x=>typeof x==='number'?x:'"'+(/^\s*[=+@-]/.test(x)?"'":'')+x.replaceAll('"','""')+'"').join(',')).join('\r\n')
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/csv;charset=utf-8'}));a.download='두런-'+month+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/csv;charset=utf-8'}));a.download='가계부-'+month+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 startAuth()
 setInterval(()=>{if(logged&&!dirty&&!document.hidden&&!document.activeElement.matches('input,select,textarea'))load(month,true)},15000)

@@ -74,7 +74,7 @@ async function pageAt(browser, width) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(base + "/?classic", { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: '이번 달 우리집 머니보드' }).waitFor();
+  await page.getByRole('heading', { name: '이번 달 가계 현황' }).waitFor();
   assert.deepEqual(errors, []);
   return { context, page, errors };
 }
@@ -379,7 +379,7 @@ test('Firebase 설정 전에는 거래 금액을 표시하지 않는다', async 
   } finally { await browser.close(); }
 });
 
-test('두런 기본 화면 · 달력 월 · 카드 청구액 및 대출 상환 관리', {timeout:60000}, async () => {
+test('가계부 기본 화면 · 달력 월 · 카드 청구액 및 대출 상환 관리', {timeout:60000}, async () => {
  const browser = await launchBrowser();
  try {
   const page = await browser.newPage({viewport:{width:390,height:850}});
@@ -432,7 +432,18 @@ test('두런 기본 화면 · 달력 월 · 카드 청구액 및 대출 상환 �
   assert.equal(await page.inputValue('[data-pay="0"]'),'1,234,567');
   await page.fill('[data-pay="0"]','10000');
   await card.locator('[data-f=day]').selectOption('1');
-  await card.locator('[data-f=note]').fill('할부 500원');
+  assert.equal(await page.title(),'가계부');
+  assert.equal(await page.innerText('.brand'),'가계부');
+  const note=card.locator('[data-f=note]');
+  await note.fill('할부 메모와 결제 상세 내역 '.repeat(9));
+  for(const width of [360,390,768,1024,1280,1440,390]){
+    await page.setViewportSize({width,height:850});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'작성 화면 가로 넘침 '+width);
+    assert.ok(await note.evaluate(el=>el.clientHeight>=el.scrollHeight-1 && el.clientWidth>=el.scrollWidth-1),'비고 줄바꿈 '+width);
+    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && [...el.querySelectorAll('input,select,textarea,button')].every(x=>x.offsetHeight>=42)),'행 너비와 조작 영역 '+width);
+  }
+  await note.fill('할부 500원');
   const titles=page.locator('#lines1 [data-f=t]');
   assert.equal(await card.locator('[data-move="1"]').isDisabled(),true);
   await card.locator('[data-move="-1"]').click();

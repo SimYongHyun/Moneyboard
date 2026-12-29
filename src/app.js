@@ -37,7 +37,7 @@ function notify(message) { const el = document.getElementById('toast'); el.textC
 function failure(error) { console.error(error); notify(error?.message || '작업 중 오류가 발생했습니다.'); }
 function accessMessage() { return state.status === 'denied' ? '승인되지 않은 계정입니다. 관리자에게 UID 등록을 요청하세요.' : state.status === 'setup' ? 'Firebase 웹 설정을 입력해 주세요.' : state.error || '데이터를 불러오는 중입니다.'; }
 function applyBranding() {
-  root.querySelectorAll('.sidebar .logo').forEach(element => { element.textContent = '사이드 메뉴바'; });
+  root.querySelectorAll('.sidebar .logo').forEach(element => { element.textContent = '가계부'; });
   if (state.status === 'ready') root.querySelectorAll('.side-footer').forEach(element => {
     if (!element.querySelector('[data-audit]')) element.insertAdjacentHTML('afterbegin', '<button class="pill-btn" data-audit>수정 이력</button>');
   });
@@ -70,7 +70,7 @@ function authScreen() {
   chatWidget?.destroy(); chatWidget = null;
   const loading = state.status === 'loading';
   document.querySelector('.notice-right').textContent = state.status === 'setup' ? 'Firebase 설정 필요' : state.status === 'signedOut' ? '로그인 필요' : state.status === 'denied' ? '접근 불가' : loading ? '연결 상태 확인 중' : '연결 오류';
-  root.innerHTML = `<div class="mock-app vA"><div class="app-shell side-shell"><aside class="sidebar"><div class="logo">◈ 머니보드</div><div class="side-footer"><b>우리집 공동 가계부</b>승인된 두 계정만 사용</div></aside><main class="app-main"><section class="card" style="max-width:510px;margin:12vh auto;width:100%;padding:29px"><span class="tag blue">우리집 머니보드</span><h2 style="margin:16px 0 9px">${loading ? '연결 중입니다' : state.status === 'signedOut' ? 'Google 계정으로 로그인' : '접근 상태 확인'}</h2><p class="sectionsub" style="font-size:12px">${escapeHtml(loading ? '인증 및 권한을 확인하고 있습니다.' : state.status === 'signedOut' ? '승인된 가족 계정으로 로그인하면 공동 가계부가 열립니다.' : accessMessage())}</p>${state.user ? `<p class="sectionsub">계정: ${escapeHtml(state.user.email || '')}<br>UID: ${escapeHtml(state.user.uid)}</p>` : ''}<div class="inline" style="margin-top:20px">${state.status === 'signedOut' ? '<button class="pill-btn primary" data-login>Google 로그인</button>' : ''}${state.user ? '<button class="pill-btn" data-logout>로그아웃</button>' : ''}</div></section></main></div></div>`;
+  root.innerHTML = `<div class="mock-app vA"><div class="app-shell side-shell"><aside class="sidebar"><div class="logo">가계부</div><div class="side-footer"><b>우리집 공동 가계부</b>승인된 두 계정만 사용</div></aside><main class="app-main"><section class="card" style="max-width:510px;margin:12vh auto;width:100%;padding:29px"><span class="tag blue">가계부</span><h2 style="margin:16px 0 9px">${loading ? '연결 중입니다' : state.status === 'signedOut' ? 'Google 계정으로 로그인' : '접근 상태 확인'}</h2><p class="sectionsub" style="font-size:12px">${escapeHtml(loading ? '인증 및 권한을 확인하고 있습니다.' : state.status === 'signedOut' ? '승인된 가족 계정으로 로그인하면 공동 가계부가 열립니다.' : accessMessage())}</p>${state.user ? `<p class="sectionsub">계정: ${escapeHtml(state.user.email || '')}<br>UID: ${escapeHtml(state.user.uid)}</p>` : ''}<div class="inline" style="margin-top:20px">${state.status === 'signedOut' ? '<button class="pill-btn primary" data-login>Google 로그인</button>' : ''}${state.user ? '<button class="pill-btn" data-logout>로그아웃</button>' : ''}</div></section></main></div></div>`;
   applyBranding();
 }
 function clearSubscriptions() { for (const stop of unsubs) stop(); unsubs = []; state.loaded = {}; state.transactions = []; state.rules = []; state.auditLogs = []; state.cardDetails = []; state.earnings = []; state.expenses = []; state.investments = []; state.settings = {}; }
@@ -129,7 +129,7 @@ function yearMonth() { const years = Array.from({ length: 11 }, (_, i) => initia
 const menu = [['home', '⌂', '홈'], ['ledger', '▤', '부부 가계부'], ['cards', '▣', '카드 상세 내역'], ['side', '◉', '부업']];
 function shell(content) {
   const menus = menu.map(([page, icon, label]) => `<button type="button" data-page="${page}" class="${state.page === page ? 'active' : ''}"><span class="navic">${icon}</span><span class="navtext">${label}</span></button>`).join('');
-  return `<div class="mock-app vA"><div class="app-shell side-shell"><aside class="sidebar"><div class="logo">◈ 머니보드</div><div class="side-nav">${menus}</div><div class="side-footer"><b>우리집 공동 가계부</b>${escapeHtml(state.settings.displayName || state.user?.email || '')}<br><button class="pill-btn" data-settings>설정</button> <button class="pill-btn" data-logout>로그아웃</button></div></aside><main class="app-main">${content}<div class="note">${state.offline ? '오프라인 캐시를 표시하고 있습니다. 연결 상태를 확인하세요.' : 'Firebase 실시간 동기화 중'}</div><div class="inline mobile-logout"><button class="pill-btn" data-settings>설정</button><button class="pill-btn" data-logout>로그아웃</button></div></main><nav class="bottom-nav" aria-label="화면 메뉴">${menus}</nav></div></div>`;
+  return `<div class="mock-app vA"><div class="app-shell side-shell"><aside class="sidebar"><div class="logo">가계부</div><div class="side-nav">${menus}</div><div class="side-footer"><b>우리집 공동 가계부</b>${escapeHtml(state.settings.displayName || state.user?.email || '')}<br><button class="pill-btn" data-settings>설정</button> <button class="pill-btn" data-logout>로그아웃</button></div></aside><main class="app-main">${content}<div class="note">${state.offline ? '오프라인 캐시를 표시하고 있습니다. 연결 상태를 확인하세요.' : 'Firebase 실시간 동기화 중'}</div><div class="inline mobile-logout"><button class="pill-btn" data-settings>설정</button><button class="pill-btn" data-logout>로그아웃</button></div></main><nav class="bottom-nav" aria-label="화면 메뉴">${menus}</nav></div></div>`;
 }
 function heading(title, description) { return `<div class="app-title"><div><h2>${title}</h2><p>${description}</p></div>${yearMonth()}</div>`; }
 function family() {
@@ -154,7 +154,7 @@ function miniBusiness() {
   const gear = r.capital - vehicle;
   return `<div class="business-mini"><section class="card"><div class="section-heading"><h3>🛵 부업 초기 투자금</h3><span class="tag blue">구매 ${state.investments.length}건</span></div><div class="investment-sum mono">${money(r.capital)}</div><div class="sectionsub">오토바이 ${money(vehicle)} · 비품 ${money(gear)}</div><div style="margin-top:14px" class="color-stroke"><span style="width:${r.capital ? vehicle / r.capital * 100 : 0}%"></span></div></section><section class="card"><div class="section-heading"><h3>투자금 회수 로드맵</h3><span class="tag ${r.completed ? 'green' : 'orange'}">${r.completed ? '회수 완료' : '회수 진행 중'}</span></div><div class="between"><span class="micro">누적 회수율 · ${selectedMonth()}까지</span><b>${r.percent.toFixed(1)}%</b></div><div style="margin:14px 0" class="progress-track"><span style="width:${r.percent}%"></span></div><div class="between"><span class="micro">누적 총수입</span><b class="mono">${money(m.gross)}</b></div><div class="between"><span class="micro">남은 투자금</span><b class="mono">${money(r.remaining)}</b></div><div class="sectionsub" style="margin-top:10px">이번 달 등록 수익 ${money(m.monthlyIncome)}</div></section><section class="card"><div class="section-heading"><h3>부업 빠른 기록</h3><span class="tag blue">${state.year}년 ${state.month}월</span></div><div class="record-actions"><button data-add="income" data-platform="배민커넥트">배민커넥트 <b>+ 기록</b></button><button data-add="income" data-platform="쿠팡이츠">쿠팡이츠 <b>+ 기록</b></button></div></section></div>`;
 }
-function home() { return shell(`${heading('이번 달 우리집 머니보드', '우리집 가계 현황을 먼저 확인하고, 연도별 지출과 부업 투자금 현황을 살펴보세요.')}${family()}${peopleCards()}${annualGraph()}<div class="section-heading" style="margin-bottom:0"><h3>부업 수익 · 투자금과 기록</h3><button class="pill-btn" data-page="side">부업 상세 보기 ↗</button></div>${miniBusiness()}`); }
+function home() { return shell(`${heading('이번 달 가계 현황', '우리집 가계 현황을 먼저 확인하고, 연도별 지출과 부업 투자금 현황을 살펴보세요.')}${family()}${peopleCards()}${annualGraph()}<div class="section-heading" style="margin-bottom:0"><h3>부업 수익 · 투자금과 기록</h3><button class="pill-btn" data-page="side">부업 상세 보기 ↗</button></div>${miniBusiness()}`); }
 const typeLabels = { income: '수입', expense: '지출', savings: '저축', transfer: '내부 이체', loanPrincipal: '대출 원금', loanInterest: '대출 이자' };
 const typeTagClass = type => type === 'income' ? 'blue' : type === 'expense' || type === 'loanInterest' ? 'red' : 'orange';
 const ledgerOrder = (a, b) => {
@@ -289,7 +289,7 @@ function render() {
   root.querySelectorAll('.business-mini .micro small, .side-metrics > div:first-child .micro:last-child').forEach(element => element.remove());
   const filter = root.querySelector('[data-filter]');
   if (filter) filter.value = state.filter;
-  document.title = `우리집 머니보드 · ${state.page === 'home' ? '홈' : state.page === 'ledger' ? '가계부' : state.page === 'cards' ? '카드 상세 내역' : '부업'}`;
+  document.title = '가계부';
   if (!chatWidget && !chatLoading) {
     chatLoading = import('./chat-widget.js?v=ledger-20261230').then(({ mountChatbot }) => {
       if (state.status === 'ready' && !chatWidget) chatWidget = mountChatbot(() => ({
