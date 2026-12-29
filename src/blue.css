@@ -134,7 +134,7 @@ form .primary{width:100%;min-height:50px;margin-top:18px}
 .brow.isPaid .rowActions button:disabled{opacity:.55}
 .isPaid .entryMain .p select.done{background:#c4efd6;color:#096440;border-color:#94d6af}
 .isPaid .entryMain .v input{color:#106443}
-.brow textarea{display:block;resize:none;overflow-y:auto;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-word;max-height:300px}
+.brow textarea{display:block;resize:none;overflow-y:hidden;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-word;max-height:none}
 .rowActions{grid-area:actions;display:flex;align-items:center;gap:4px;padding-top:23px}
 .rowActions button{min-height:44px;width:37px;font-size:19px;border-radius:10px;padding:0;background:#eff5ff;color:var(--blue)}
 .rowActions button:disabled{opacity:1;color:#bcc5d0;background:#f6f7f9}
