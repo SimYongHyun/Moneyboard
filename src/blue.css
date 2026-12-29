@@ -104,23 +104,39 @@ form .primary{width:100%;min-height:50px;margin-top:18px}
 .guide{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#596575;font-size:14px;margin:18px 0}
 .guide .ghost{background:white}
 .sheets{align-items:start}
-.sheet{container-type:inline-size;overflow:hidden}
+.viewControls{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin:0 0 14px}
+.viewControls .switch{background:#e3e8ef}
+.viewControls .switch button{padding:0 18px}
+.viewControls label{display:flex;align-items:center;gap:6px;font-size:14px;color:#39485c;cursor:pointer}
+#hidePaid{margin:0;width:17px;height:17px;min-height:0;accent-color:var(--blue)}
+.viewControls small{margin-left:auto}
+.sheet{container-type:inline-size;overflow:clip}
 .s2{grid-column:1/-1}
-.sheet h2{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:21px 22px 16px}
-.sheet h2 small{font-weight:500;margin-left:6px}
-.sheet h2 b{color:var(--blue);overflow-wrap:anywhere}
-.brow{padding:18px 16px;border-top:1px solid #dce3ec;scroll-margin-block:100px;background:#fff}
-.entryMain,.entryExtra{display:grid;align-items:start;gap:10px}
-.entryMain{grid-template-columns:minmax(0,1.55fr) minmax(158px,1.15fr) minmax(110px,1fr) minmax(106px,.75fr)}
-.entryExtra{margin-top:12px;grid-template-columns:minmax(122px,1fr) minmax(90px,.7fr) minmax(0,2.4fr) 119px}
+.sheet h2{font-size:17px}
+.fold{width:100%;padding:14px 16px;gap:8px;text-align:left}
+.fold b{margin-left:auto;color:var(--blue);overflow-wrap:anywhere}
+.fold small{font-weight:500;margin-left:4px}
+.fold svg{color:#667587}
+.fold[aria-expanded=true] svg{transform:rotate(90deg)}
+.fold:hover{background:#f7faff}
+.noMatches{text-align:center;font-size:14px;color:var(--sub);padding:16px}
+.columnHead{position:sticky;top:0;z-index:2;background:#f3f7fc;border-block:1px solid #e4eaf1;font-size:12px;color:#596575;padding:6px 14px;font-weight:600}
+.columnHead .entryMain{color:#34465d;font-weight:700}
+.columnHead .entryExtra{margin-top:1px}
+.columnHead span{padding-inline:7px}
+.columnHead .entryMain span:nth-child(2){text-align:right}
+.columnHead .entryExtra span:last-child{text-align:center}
+.brow{padding:10px 14px;border-top:1px solid #dce3ec;scroll-margin-block:100px;background:#fff}
+.entryMain,.entryExtra{display:grid;align-items:start;gap:7px}
+.entryMain{grid-template-columns:minmax(0,1.65fr) minmax(145px,1.15fr) minmax(108px,1fr) minmax(98px,.75fr)}
+.entryExtra{margin-top:6px;grid-template-columns:minmax(120px,1fr) minmax(84px,.7fr) minmax(0,2.4fr) 119px}
 .entryMain>*,.entryExtra>*{min-width:0}
-.brow small{display:block;font-size:13px;line-height:18px;font-weight:600;margin:0 0 5px 2px}
-.brow :is(input,select,textarea),.salarybox{font-size:15px;min-height:44px;padding:10px;line-height:22px;border-radius:10px}
-.brow select{padding:8px 4px 8px 8px;font-size:14px}
-.entryMain small{font-size:14px;font-weight:700;color:#364355}
-.entryMain :is(input,textarea,select){font-size:16px;font-weight:650;min-height:48px;line-height:24px;padding-block:11px}
+.brow small{display:none}
+.brow :is(input,select,textarea),.salarybox{font-size:14px;min-height:36px;padding:7px 9px;line-height:20px;border-radius:8px}
+.brow select{padding:5px 4px 5px 7px}
+.entryMain :is(input,textarea,select){font-weight:650}
 .entryMain :is(input,textarea):not(:focus){background:#f7f9fc;border-color:#d8e0ec}
-.entryMain .n textarea,.entryMain .v input{font-size:18px;font-weight:750}
+.entryMain .n textarea{font-size:15px;font-weight:700}.entryMain .v input{font-size:16px;font-weight:750}
 .entryMain .v input{color:#165dbb;padding-inline:7px}
 .brow .v input,.salarybox{text-align:right;letter-spacing:-.025em}
 .salarybox{font-weight:650}
@@ -135,8 +151,8 @@ form .primary{width:100%;min-height:50px;margin-top:18px}
 .isPaid .entryMain .p select.done{background:#c4efd6;color:#096440;border-color:#94d6af}
 .isPaid .entryMain .v input{color:#106443}
 .brow textarea{display:block;resize:none;overflow-y:hidden;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-word;max-height:none}
-.rowActions{grid-area:actions;display:flex;align-items:center;gap:4px;padding-top:23px}
-.rowActions button{min-height:44px;width:37px;font-size:19px;border-radius:10px;padding:0;background:#eff5ff;color:var(--blue)}
+.rowActions{display:flex;align-items:center;gap:4px}
+.rowActions button{min-height:36px;width:37px;font-size:19px;border-radius:10px;padding:0;background:#eff5ff;color:var(--blue)}
 .rowActions button:disabled{opacity:1;color:#bcc5d0;background:#f6f7f9}
 .rowActions .remove{color:#7b8798;background:transparent}
 .rowActions .remove:hover:enabled{color:#d7374b;background:#ffeff1}
@@ -150,16 +166,24 @@ form .primary{width:100%;min-height:50px;margin-top:18px}
 .writebar{position:sticky;bottom:10px;z-index:3;border-radius:18px;background:#fffffffa;box-shadow:0 6px 28px #21396217;border:1px solid #e5eaf1;margin-bottom:16px;padding:12px 18px}
 .writebar>div{justify-content:flex-end}.writebar small{margin-right:auto}.dirty{color:var(--blue);font-weight:700}
 .writing #toast{bottom:98px}
+@media(pointer:coarse){
+ .brow :is(input,select,textarea,button){min-height:42px}
+}
 @container (max-width:575px){
- .entryMain,.entryExtra{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
- .entryMain .n,.entryExtra .m,.entryExtra .rowActions{grid-column:1/-1}
- .entryMain .v{grid-column:1/-1}
- .sheet h2{font-size:17px;padding:18px 15px}
- .brow{padding:16px 14px;border-top:5px solid #e7edf4}
+ .entryMain,.entryExtra{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+ .entryExtra{grid-template-columns:minmax(0,1fr) 122px}
+ .columnHead{padding:6px 10px}
+ .columnHead .entryMain,.columnHead .entryExtra{display:none}
+ .columnHead::before,.columnHead::after{display:block;white-space:pre;text-align:center}
+ .columnHead::before{content:"내용 · 금액   /   은행 · 납부 여부";color:#34465d}
+ .columnHead::after{content:"항목 · 결제일   /   비고 · 순서 · 삭제";font-weight:500}
+ .sheet h2{font-size:15px}.fold{padding:12px}
+ .brow{padding:9px 10px;border-top:3px solid #e7edf4}
  .brow:first-child{border-top:1px solid var(--line)}
- .entryExtra :is(textarea,select){font-size:16px;padding-inline:8px}
- .rowActions{padding:0;justify-content:start;gap:8px}
- .rowActions button{width:46px}.rowActions .remove{margin-left:auto}
+ .brow :is(input,textarea,select){min-height:42px;padding-inline:6px}
+ .rowActions{justify-content:space-between;gap:3px}
+ .rowActions button{width:39px;min-height:42px}
+ .entryMain .v input{font-size:15px;padding-inline:3px}
  .bookfoot{grid-template-columns:1fr;padding:16px}.addrow{padding:14px;gap:8px}
  .addrow button{min-width:0;flex:1;padding:0 6px}
 }
@@ -238,4 +262,10 @@ form .primary{width:100%;min-height:50px;margin-top:18px}
  .top .arrow{width:28px}.tools .link,.tools .ghost{padding-inline:7px}
  .loanPeriod select{font-size:14px}.loanPeriod button{width:22px}
  .summary .row b,.detail b,.stats b{font-size:14px}.writebar #savebook{padding-inline:11px}
+}
+
+@media(max-width:600px){
+ .viewControls{gap:6px;justify-content:space-between}
+ .viewControls .switch button{font-size:13px;padding:0 10px}
+ .viewControls label{font-size:13px}.viewControls small{width:100%;font-size:12px}
 }

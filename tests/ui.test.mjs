@@ -416,6 +416,17 @@ test('가계부 기본 화면 · 달력 월 · 카드 청구액 및 대출 상�
   await page.click('#history');
   await page.click('#write');
   assert.equal(await page.innerText('.period'),'2026.11.01 ~ 2026.11.30');
+  await page.setViewportSize({width:1440,height:900});
+  const firstRow=page.locator('#lines0 .item').first();
+  assert.ok((await firstRow.boundingBox()).height<=106,'기본 2줄 행 높이');
+  assert.equal(await page.locator('.s0 .columnHead').evaluate(el=>getComputedStyle(el).position),'sticky');
+  for(const w of [0,1,2]){
+    await page.click('#fold'+w);
+    assert.equal(await page.isVisible('#section'+w),false);
+    await page.click('#fold'+w);
+    assert.equal(await page.isVisible('#section'+w),true);
+  }
+  await page.setViewportSize({width:390,height:850});
   await page.click('.s1 [data-card]');
   const card=page.locator('#lines1 .item').last();
   await card.locator('[data-f=t]').fill('테스트카드');
@@ -444,7 +455,7 @@ test('가계부 기본 화면 · 달력 월 · 카드 청구액 및 대출 상�
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'작성 화면 가로 넘침 '+width);
     assert.ok(await card.locator('.entryMain textarea').evaluateAll(fields=>fields.length===2 && fields.every(el=>el.clientHeight>=el.scrollHeight-1 && el.clientWidth>=el.scrollWidth-1)),'내용과 은행 줄바꿈 '+width);
     assert.ok(await note.evaluate(el=>el.clientHeight>=el.scrollHeight-1 && el.clientWidth>=el.scrollWidth-1),'비고 줄바꿈 '+width);
-    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && [...el.querySelectorAll('input,select,textarea,button')].every(x=>x.offsetHeight>=42)),'행 너비와 조작 영역 '+width);
+    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && [...el.querySelectorAll('input,select,textarea,button')].every(x=>x.offsetHeight>=(el.closest('.sheet').clientWidth<=575?42:36))),'행 너비와 조작 영역 '+width);
   }
   await card.locator('[data-f=t]').fill('테스트카드');
   await note.fill('할부 500원');
@@ -474,12 +485,22 @@ test('가계부 기본 화면 · 달력 월 · 카드 청구액 및 대출 상�
   const fields=creditRow.locator('[data-f]:not([data-f=paid])');
   assert.deepEqual(await fields.evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).backgroundColor)),Array(6).fill('rgb(233, 251, 240)'));
   assert.equal(await page.locator('#lines1 .item').first().evaluate(el=>getComputedStyle(el).backgroundColor),unpaid);
+  await page.check('#hidePaid');
+  assert.equal(await creditRow.isVisible(),false);
+  assert.equal(await page.innerText('#stat1'),'7,734원');
+  await page.click('[data-view-paid=paid]');
+  assert.equal(await creditRow.isVisible(),true);
+  assert.equal(await page.locator('#lines1 .item:visible').count(),1);
+  await page.click('[data-view-paid=all]');
   await status.selectOption('0');
   assert.equal(await rowColor(),unpaid);
   await status.selectOption('1');
+  await page.click('[data-view-paid=open]');
+  assert.equal(await creditRow.isVisible(),false);
   await page.click('#savebook');
   await page.waitForSelector('#savebook:disabled');
   assert.equal(await page.innerText('#stat2'),'6,500원');
+  await page.click('[data-view-paid=all]');
   await page.click('#overview');
   await page.click('#write');
   assert.equal(await rowColor(),'rgb(220, 246, 231)');

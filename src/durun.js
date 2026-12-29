@@ -18,6 +18,7 @@ function gate(message,action){
 }
 let loanView=false
 function detach(){
+ paymentView='all';foldedSheets.clear()
  textObserver.disconnect()
  loanView=false;loans.reset();$('loans').classList.remove('active')
  ++session;++gen;stops.forEach(fn=>fn());stops=[];records=[];rules=[];skips={};family=null
@@ -185,6 +186,23 @@ function guard(){return !dirty||confirm('저장하지 않은 변경 사항을 �
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
 $('write').onclick=()=>{if(!logged||!state||writing||busy)return;loanView=false;writing=true;load(current())}
 function mark(){dirty=true;++gen;$('savebook').disabled=false;$('unsaved').textContent='저장 전 변경 사항';$('unsaved').className='dirty';updateNumbers()}
+let paymentView='all'
+const foldedSheets=new Set()
+function setPaymentView(mode){
+ paymentView=mode
+ document.querySelectorAll('[data-view-paid]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.viewPaid===mode)))
+ $('hidePaid').checked=mode==='open'
+ updateNumbers()
+}
+function foldSheet(w,fold){
+ if(fold)foldedSheets.add(w);else foldedSheets.delete(w)
+ $('section'+w).hidden=fold
+ $('fold'+w).setAttribute('aria-expanded',String(!fold))
+}
+function revealRows(groups){
+ for(const w of groups)foldSheet(w,false)
+ if(paymentView!=='all')setPaymentView('all')
+}
 function updateNumbers(){
  const income=draft.pay[0]+draft.pay[1],spent=sum(draft.rows)
  const amounts=[income,spent,sum(draft.rows.filter(r=>!r.paid)),income-spent]
@@ -192,22 +210,33 @@ function updateNumbers(){
  for(let w=0;w<3;w++){
  const rows=draft.rows.filter(r=>r.w===w),s=sum(rows)
  const list=$('lines'+w)
- for(const btn of list.querySelectorAll('[data-move]')){
- const row=btn.closest('.item')
- btn.disabled=btn.dataset.move==='-1'?!row.previousElementSibling:!row.nextElementSibling
+ const visible=[]
+ for(const el of list.children){
+ el.hidden=paymentView!=='all'&&el.classList.contains('isPaid')!==(paymentView==='paid')
+ if(!el.hidden)visible.push(el)
  }
- $('sub'+w).textContent=won(s);$('count'+w).textContent=rows.length+'건'
+ visible.forEach((el,i)=>{
+ el.querySelector('[data-move="-1"]').disabled=i===0
+ el.querySelector('[data-move="1"]').disabled=i===visible.length-1
+ })
+ $('empty'+w).hidden=visible.length>0
+ $('empty'+w).textContent=rows.length?'조건에 맞는 지출이 없어요.':'등록된 지출이 없어요.'
+ $('sub'+w).textContent=won(s);$('count'+w).textContent=(paymentView==='all'?'':visible.length+' / ')+rows.length+'건'
  $('card'+w).textContent=won(sum(rows.filter(r=>r.c===16)))
  $('pending'+w).textContent=won(sum(rows.filter(r=>!r.paid)))
  if(w<2)$('net'+w).textContent=won(draft.pay[w]-s)
  }
 }
 function sheet(w){
- return `<section class="sheet s${w}"><h2><span>${+month.slice(5)}월 ${esc(names[w])} 지출 내역 <small id="count${w}"></small></span><b id="sub${w}"></b></h2>
- 
- <div id="lines${w}"></div><div class="addrow"><button data-new="${w}" data-card="1">＋ 카드 추가</button><button data-new="${w}">＋ 일반 지출</button></div>
+ return `<section class="sheet s${w}"><h2><button type="button" class="fold" id="fold${w}" aria-expanded="true" aria-controls="section${w}"><span>${+month.slice(5)}월 ${esc(names[w])} 지출 <small id="count${w}"></small></span><b id="sub${w}"></b>${icon('next',16)}</button></h2>
+ <div id="section${w}">
+ <div class="columnHead" aria-hidden="true">
+ <div class="entryMain"><span>내용</span><span>금액 (원)</span><span>은행</span><span>납부 여부</span></div>
+ <div class="entryExtra"><span>항목</span><span>결제일</span><span>비고</span><span>순서 · 삭제</span></div>
+ </div>
+ <div id="lines${w}"></div><div class="noMatches" id="empty${w}" hidden></div><div class="addrow"><button data-new="${w}" data-card="1">＋ 카드 추가</button><button data-new="${w}">＋ 일반 지출</button></div>
  <div class="bookfoot"><div>카드 합계 <b id="card${w}"></b></div><div>미완료 <b id="pending${w}"></b></div>
- ${w===2?'':`<label>월급 등 수입 (원)<input class="salarybox" inputmode="numeric" value="${fmt(draft.pay[w])}" data-pay="${w}"></label><div class="net">개인 잔액 <b id="net${w}"></b></div>`}</div></section>`
+ ${w===2?'':`<label>월급 등 수입 (원)<input class="salarybox" inputmode="numeric" value="${fmt(draft.pay[w])}" data-pay="${w}"></label><div class="net">개인 잔액 <b id="net${w}"></b></div>`}</div></div></section>`
 }
 function fitText(el){
  el.style.height='auto'
@@ -240,14 +269,17 @@ function paintRow(r){
  list.append(el)
  for(const button of el.querySelectorAll('[data-move]'))button.onclick=()=>{
  const up=button.dataset.move==='-1'
- const neighbor=up?el.previousElementSibling:el.nextElementSibling
+ let neighbor=up?el.previousElementSibling:el.nextElementSibling
+ while(neighbor?.hidden)neighbor=up?neighbor.previousElementSibling:neighbor.nextElementSibling
  if(!neighbor||busy)return
  const i=draft.rows.indexOf(r),j=draft.rows.findIndex(row=>row.id===neighbor.dataset.id)
  if(i<0||j<0||draft.rows[j].w!==r.w)return
  const other=draft.rows[j]
  draft.rows[i]=other;draft.rows[j]=r
  other.moved=r.moved=true
- list.insertBefore(el,up?neighbor:neighbor.nextElementSibling)
+ // Swap only the two visible rows, keeping filtered rows in their slots.
+ const marker=document.createComment('')
+ el.replaceWith(marker);neighbor.replaceWith(el);marker.replaceWith(neighbor)
  mark()
  const focus=button.disabled?el.querySelector('[data-move]:enabled'):button
  focus?.focus({preventScroll:true})
@@ -304,16 +336,25 @@ function renderBook(){
  $('app').innerHTML=`<div class="book"><div class="line top"><div><div class="center"><h1>${y}년 ${+k}월</h1><button class="arrow" id="prev" aria-label="이전 달">${icon('prev')}</button><button class="arrow" id="next" aria-label="다음 달">${icon('next')}</button></div><span class="period">${start().replaceAll('-','.')} ~ ${end().replaceAll('-','.')}</span></div><button class="ghost" id="csv">CSV 저장 ↓</button></div>
  <div class="totals">${['합산 수입','총지출','미완료 금액','남은 금액'].map((t,i)=>'<div><small>'+t+'</small><b id="stat'+i+'"></b></div>').join('')}</div>
  <div class="guide"><span>카드별 청구액은 한 줄씩 입력하세요. 비고에 적은 금액은 합산되지 않아요.</span><div class="center" style="flex-wrap:wrap"><button class="ghost" id="template">기본 항목 넣기</button><button class="ghost" id="repeat">지난달 항목 불러오기</button></div></div>
+ <div class="viewControls"><div class="switch" role="group" aria-label="납부 상태 필터"><button data-view-paid="all">전체</button><button data-view-paid="open">미완료</button><button data-view-paid="paid">완료</button></div>
+ <label><input id="hidePaid" type="checkbox">완료 숨기기</label><small>합계는 전체 내역 기준입니다.</small></div>
  <div class="sheets">${[0,1,2].map(sheet).join('')}</div>
  <div class="writebar"><div><small id="unsaved">저장된 상태</small><button class="link" id="reset">되돌리기</button><button class="primary" id="savebook" disabled>변경 저장</button></div></div>
  <small>남은 금액은 납부 여부와 관계없이 전체 지출을 뺀 금액입니다. 개인 잔액에는 공동 지출을 포함하지 않습니다. 결제일이 없는 달에는 말일을 적용합니다.</small></div>`
- draft.rows.forEach(paintRow);updateNumbers()
+ draft.rows.forEach(paintRow)
+ for(const w of [0,1,2]){
+ foldSheet(w,foldedSheets.has(w))
+ $('fold'+w).onclick=()=>foldSheet(w,!foldedSheets.has(w))
+ }
+ document.querySelectorAll('[data-view-paid]').forEach(btn=>btn.onclick=()=>setPaymentView(btn.dataset.viewPaid))
+ $('hidePaid').onchange=e=>setPaymentView(e.target.checked?'open':'all')
+ setPaymentView(paymentView)
  $('prev').onclick=()=>load(shift(month,-1));$('next').onclick=()=>load(shift(month,1))
  $('csv').onclick=()=>csv(draft)
  $('reset').onclick=()=>{if(guard()){dirty=false;render()}}
  document.querySelectorAll('[data-new]').forEach(btn=>btn.onclick=()=>{
  const r={id:uid(),w:+btn.dataset.new,c:btn.dataset.card?16:15,t:'',day:25,date:payday(),bank:'',paid:false,note:'',v:0}
- draft.rows.push(r);paintRow(r);mark();$('lines'+r.w).lastElementChild.querySelector('[data-f=t]').focus()
+ revealRows([r.w]);draft.rows.push(r);paintRow(r);mark();$('lines'+r.w).lastElementChild.querySelector('[data-f=t]').focus()
  })
  document.querySelectorAll('[data-pay]').forEach(x=>x.oninput=()=>{draft.pay[+x.dataset.pay]=parseMoney(x);mark()})
  const book=document.querySelector('.book')
@@ -327,7 +368,7 @@ function renderBook(){
  const r={w,t,c,day,date:billDate(month,day),bank:'',note:'',paid:false,v:0,id:uid()}
  draft.rows.push(r);paintRow(r);added++
  }))
- if(added)mark()
+ if(added){revealRows([0,1]);mark()}
  toast(added?added+'개 항목을 추가했습니다. 금액 입력 후 변경 저장을 눌러 주세요.':'기본 항목이 모두 있습니다.')
  }
  $('repeat').onclick=async()=>{
@@ -338,13 +379,17 @@ function renderBook(){
  const missing=past.rows.filter(r=>!draft.rows.some(q=>q.w===r.w&&q.t.trim()===r.t.trim()))
  if(!missing.length){toast('새로 가져올 지난달 항목이 없습니다.');return}
  if(!confirm('지난달 항목 '+missing.length+'건을 추가할까요? 카드 금액과 비고는 비우고 일반 지출은 금액을 유지합니다. 납부 여부는 미완료로 시작합니다.'))return
+ revealRows(new Set(missing.map(r=>r.w)))
  for(const row of missing){const d=row.day??+row.date.slice(-2),r={...row,id:uid(),paid:false,v:row.c===16?0:row.v,note:'',day:d,date:billDate(month,d)};draft.rows.push(r);paintRow(r)}mark()
  }catch(e){onError(e)}finally{book.inert=false;busy=false}
  }
  $('savebook').onclick=async()=>{
  if(busy)return
  for(const x of book.querySelectorAll('input,textarea')){
+ if(!x.validity.valid||(x.dataset.f==='t'&&!x.value.trim())){
+ revealRows([0,1,2])
  if(!x.reportValidity())return
+ }
  if(x.dataset.f==='t'&&!x.value.trim()){x.focus();toast('카드명 또는 지출 내용을 입력해 주세요.');return}
  }
  busy=true;book.inert=true
