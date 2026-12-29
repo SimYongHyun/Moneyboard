@@ -126,9 +126,12 @@ form .primary{width:100%;min-height:50px;margin-top:18px}
 .salarybox{font-weight:650}
 .brow .credit{background:var(--soft);color:#145fc0;font-weight:650}
 .entryMain .p select{background:#edf1f6;color:#39485c;font-weight:750}
-.brow.isPaid{background:#e8f8ee;box-shadow:inset 4px 0 #56b889;border-top-color:#c6e7d4}
-.isPaid .entryMain small{color:#285a44}
-.isPaid :is(.entryMain,.entryExtra) :is(input,textarea,select):not(:focus){background:#ffffffc9;border-color:#c6e7d4}
+.brow.isPaid{background:#dcf6e7;box-shadow:inset 4px 0 #56b889;border-top-color:#c6e7d4}
+.isPaid small{color:#285a44}
+.brow.isPaid :is(.entryMain,.entryExtra) :is(input,textarea,select){background:#e9fbf0;border-color:#a6ddbc}
+.brow.isPaid :is(input,textarea,select):focus{border-color:#238559;box-shadow:0 0 0 3px #23855922}
+.brow.isPaid .rowActions button:not(:hover){background:#caf0d9;color:#156944}
+.brow.isPaid .rowActions button:disabled{opacity:.55}
 .isPaid .entryMain .p select.done{background:#c4efd6;color:#096440;border-color:#94d6af}
 .isPaid .entryMain .v input{color:#106443}
 .brow textarea{display:block;resize:none;overflow-y:auto;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-word;max-height:300px}

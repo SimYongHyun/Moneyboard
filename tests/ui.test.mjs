@@ -470,7 +470,10 @@ test('가계부 기본 화면 · 달력 월 · 카드 청구액 및 대출 상�
   const rowColor=()=>creditRow.evaluate(el=>getComputedStyle(el).backgroundColor);
   const unpaid=await rowColor();
   await status.selectOption('1');
-  assert.equal(await rowColor(),'rgb(232, 248, 238)');
+  assert.equal(await rowColor(),'rgb(220, 246, 231)');
+  const fields=creditRow.locator('[data-f]:not([data-f=paid])');
+  assert.deepEqual(await fields.evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).backgroundColor)),Array(6).fill('rgb(233, 251, 240)'));
+  assert.equal(await page.locator('#lines1 .item').first().evaluate(el=>getComputedStyle(el).backgroundColor),unpaid);
   await status.selectOption('0');
   assert.equal(await rowColor(),unpaid);
   await status.selectOption('1');
@@ -479,7 +482,7 @@ test('가계부 기본 화면 · 달력 월 · 카드 청구액 및 대출 상�
   assert.equal(await page.innerText('#stat2'),'6,500원');
   await page.click('#overview');
   await page.click('#write');
-  assert.equal(await rowColor(),'rgb(232, 248, 238)');
+  assert.equal(await rowColor(),'rgb(220, 246, 231)');
   assert.equal(await creditRow.locator('[data-f=bank]').inputValue(),'테스트은행 생활비 계좌');
   await page.click('#overview');
   await page.click('#pay');
