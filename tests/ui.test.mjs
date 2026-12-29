@@ -468,7 +468,7 @@ test('두런 기본 화면 · 달력 월 · 카드 청구액 및 대출 상환 �
   await page.selectOption('#owner','1');
   assert.match(await page.innerText('#total'),/3,234원/);
   await page.click('[data-month="2026-10"]');
-  assert.equal(await page.innerText('#spent'),'1,200원');
+  assert.equal(await page.innerText('#spent'),'1,300원');
   await page.click('#next');await page.click('#next');
   assert.equal(await page.innerText('#spent'),'0원');
   assert.match(await page.innerText('.report'),/이번 달 기록 없음/);
