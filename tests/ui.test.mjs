@@ -435,14 +435,18 @@ test('가계부 기본 화면 · 달력 월 · 카드 청구액 및 대출 상�
   assert.equal(await page.title(),'가계부');
   assert.equal(await page.innerText('.brand'),'가계부');
   const note=card.locator('[data-f=note]');
+  await card.locator('[data-f=t]').fill('장기 할부 정기 결제 테스트카드 청구 금액');
+  await card.locator('[data-f=bank]').fill('테스트은행 생활비 계좌');
   await note.fill('할부 메모와 결제 상세 내역 '.repeat(9));
   for(const width of [360,390,768,1024,1280,1440,390]){
     await page.setViewportSize({width,height:850});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'작성 화면 가로 넘침 '+width);
+    assert.ok(await card.locator('.entryMain textarea').evaluateAll(fields=>fields.length===2 && fields.every(el=>el.clientHeight>=el.scrollHeight-1 && el.clientWidth>=el.scrollWidth-1)),'내용과 은행 줄바꿈 '+width);
     assert.ok(await note.evaluate(el=>el.clientHeight>=el.scrollHeight-1 && el.clientWidth>=el.scrollWidth-1),'비고 줄바꿈 '+width);
     assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && [...el.querySelectorAll('input,select,textarea,button')].every(x=>x.offsetHeight>=42)),'행 너비와 조작 영역 '+width);
   }
+  await card.locator('[data-f=t]').fill('테스트카드');
   await note.fill('할부 500원');
   const titles=page.locator('#lines1 [data-f=t]');
   assert.equal(await card.locator('[data-move="1"]').isDisabled(),true);
@@ -461,10 +465,22 @@ test('가계부 기본 화면 · 달력 월 · 카드 청구액 및 대출 상�
   assert.equal(await titles.first().inputValue(),'테스트카드');
   await page.locator('#lines1 [data-move="1"]').first().click();
   assert.equal(await titles.first().inputValue(),'테스트 교통비');
-  await page.locator('#lines1 .item').filter({has:page.locator('.credit')}).locator('[data-f=paid]').selectOption('1');
+  const creditRow=page.locator('#lines1 .item').filter({has:page.locator('.credit')});
+  const status=creditRow.locator('[data-f=paid]');
+  const rowColor=()=>creditRow.evaluate(el=>getComputedStyle(el).backgroundColor);
+  const unpaid=await rowColor();
+  await status.selectOption('1');
+  assert.equal(await rowColor(),'rgb(232, 248, 238)');
+  await status.selectOption('0');
+  assert.equal(await rowColor(),unpaid);
+  await status.selectOption('1');
   await page.click('#savebook');
   await page.waitForSelector('#savebook:disabled');
   assert.equal(await page.innerText('#stat2'),'6,500원');
+  await page.click('#overview');
+  await page.click('#write');
+  assert.equal(await rowColor(),'rgb(232, 248, 238)');
+  assert.equal(await creditRow.locator('[data-f=bank]').inputValue(),'테스트은행 생활비 계좌');
   await page.click('#overview');
   await page.click('#pay');
   await page.fill('#p0','3000000');

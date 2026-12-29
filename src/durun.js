@@ -18,7 +18,7 @@ function gate(message,action){
 }
 let loanView=false
 function detach(){
- noteObserver.disconnect()
+ textObserver.disconnect()
  loanView=false;loans.reset();$('loans').classList.remove('active')
  ++session;++gen;stops.forEach(fn=>fn());stops=[];records=[];rules=[];skips={};family=null
  state=draft=null;logged=dirty=writing=historyView=false;document.body.classList.remove('writing')
@@ -209,29 +209,33 @@ function sheet(w){
  <div class="bookfoot"><div>카드 합계 <b id="card${w}"></b></div><div>미완료 <b id="pending${w}"></b></div>
  ${w===2?'':`<label>월급 등 수입 (원)<input class="salarybox" inputmode="numeric" value="${fmt(draft.pay[w])}" data-pay="${w}"></label><div class="net">개인 잔액 <b id="net${w}"></b></div>`}</div></section>`
 }
-function resizeNotes(el){
+function fitText(el){
  el.style.height='auto'
  el.style.height=(el.scrollHeight+2)+'px'
 }
-const noteWidths=new WeakMap()
-const noteObserver=new ResizeObserver(entries=>{
+const textWidths=new WeakMap()
+const textObserver=new ResizeObserver(entries=>{
  for(const {target,contentRect} of entries){
- if(noteWidths.get(target)===contentRect.width)continue
- noteWidths.set(target,contentRect.width);resizeNotes(target)
+ if(textWidths.get(target)===contentRect.width)continue
+ textWidths.set(target,contentRect.width);fitText(target)
  }
 })
 function paintRow(r){
  const el=document.createElement('div'),day=r.day??Number(r.date.slice(-2))
  el.className='brow item';el.dataset.id=r.id
- el.innerHTML=`<div class="n"><small>내용</small><input data-f="t" aria-label="내용" maxlength="100" placeholder="${r.c===16?'카드명':'내용'}" value="${esc(r.t)}"></div><div class="category"><small>항목</small><select aria-label="항목" data-f="c" class="${r.c===16?'credit':''}">${options(cats,r.c)}</select></div>
+ el.classList.toggle('isPaid',!!r.paid)
+ el.innerHTML=`<div class="entryMain">
+ <div class="n"><small>내용</small><textarea rows="1" data-f="t" aria-label="내용" maxlength="100" placeholder="${r.c===16?'카드명':'내용'}">${esc(r.t)}</textarea></div>
  <div class="v"><small>금액 (원)</small><input data-f="v" aria-label="금액" inputmode="numeric" placeholder="0" value="${r.v?fmt(r.v):''}"></div>
- <div class="d"><small>결제일</small><select data-f="day" aria-label="결제일">${options(['미정',...Array.from({length:31},(_,i)=>i+1+'일')],day)}</select></div>
- <div class="b"><small>은행</small><input data-f="bank" aria-label="은행" maxlength="80" placeholder="은행명" value="${esc(r.bank||'')}"></div>
+ <div class="b"><small>은행</small><textarea rows="1" data-f="bank" aria-label="은행" maxlength="80" placeholder="은행명">${esc(r.bank||'')}</textarea></div>
  <div class="p"><small>납부 여부</small><select data-f="paid" aria-label="납부 여부" class="${r.paid?'done':''}">${options(['미완료','완료'],r.paid?1:0)}</select></div>
+ </div><div class="entryExtra">
+ <div class="category"><small>항목</small><select aria-label="항목" data-f="c" class="${r.c===16?'credit':''}">${options(cats,r.c)}</select></div>
+ <div class="d"><small>결제일</small><select data-f="day" aria-label="결제일">${options(['미정',...Array.from({length:31},(_,i)=>i+1+'일')],day)}</select></div>
  <div class="m"><small>비고</small><textarea rows="1" data-f="note" aria-label="비고" maxlength="150" placeholder="${r.c===16?'일시불, 할부 내역':'메모 입력'}">${esc(r.note||'')}</textarea></div><div class="rowActions">
  <button type="button" data-move="-1" title="위로 이동" aria-label="위로 이동">↑</button>
  <button type="button" data-move="1" title="아래로 이동" aria-label="아래로 이동">↓</button>
- <button type="button" class="remove"  title="행 삭제" aria-label="행 삭제"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>`
+ <button type="button" class="remove"  title="행 삭제" aria-label="행 삭제"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div></div>`
  const list=$('lines'+r.w)
  list.append(el)
  for(const button of el.querySelectorAll('[data-move]'))button.onclick=()=>{
@@ -249,15 +253,15 @@ function paintRow(r){
  focus?.focus({preventScroll:true})
  el.scrollIntoView({block:'nearest'})
  }
- noteObserver.observe(el.querySelector('textarea'))
- el.querySelector('.remove').onclick=()=>{if((r.t||r.v||r.note)&&!confirm('이 행을 삭제할까요?'))return;draft.rows=draft.rows.filter(x=>x!==r);noteObserver.unobserve(el.querySelector('textarea'));el.remove();mark()}
+ el.querySelectorAll('textarea').forEach(field=>textObserver.observe(field))
+ el.querySelector('.remove').onclick=()=>{if((r.t||r.v||r.note)&&!confirm('이 행을 삭제할까요?'))return;draft.rows=draft.rows.filter(x=>x!==r);el.querySelectorAll('textarea').forEach(field=>textObserver.unobserve(field));el.remove();mark()}
  el.oninput=e=>{
  const x=e.target,f=x.dataset.f
  if(f==='c'){r.c=+x.value;x.classList.toggle('credit',r.c===16)}
  else if(f==='day'){r.day=+x.value;r.date=billDate(month,r.day)}
- else if(f==='paid'){r.paid=x.value==='1';x.classList.toggle('done',r.paid)}
+ else if(f==='paid'){r.paid=x.value==='1';x.classList.toggle('done',r.paid);el.classList.toggle('isPaid',r.paid)}
  else if(f==='v'){r.v=parseMoney(x)}
- else {r[f]=x.value;if(f==='note')resizeNotes(x)}
+ else {r[f]=x.value;if(x.matches('textarea'))fitText(x)}
  mark()
  }
 }
@@ -309,7 +313,7 @@ function renderBook(){
  $('reset').onclick=()=>{if(guard()){dirty=false;render()}}
  document.querySelectorAll('[data-new]').forEach(btn=>btn.onclick=()=>{
  const r={id:uid(),w:+btn.dataset.new,c:btn.dataset.card?16:15,t:'',day:25,date:payday(),bank:'',paid:false,note:'',v:0}
- draft.rows.push(r);paintRow(r);mark();$('lines'+r.w).lastElementChild.querySelector('input').focus()
+ draft.rows.push(r);paintRow(r);mark();$('lines'+r.w).lastElementChild.querySelector('[data-f=t]').focus()
  })
  document.querySelectorAll('[data-pay]').forEach(x=>x.oninput=()=>{draft.pay[+x.dataset.pay]=parseMoney(x);mark()})
  const book=document.querySelector('.book')
@@ -339,7 +343,7 @@ function renderBook(){
  }
  $('savebook').onclick=async()=>{
  if(busy)return
- for(const x of book.querySelectorAll('input')){
+ for(const x of book.querySelectorAll('input,textarea')){
  if(!x.reportValidity())return
  if(x.dataset.f==='t'&&!x.value.trim()){x.focus();toast('카드명 또는 지출 내용을 입력해 주세요.');return}
  }
@@ -368,7 +372,7 @@ $('loans').onclick=()=>{
  dirty=false;writing=historyView=false;loanView=true;loans.start(family);render()
 }
 function render(){
- noteObserver.disconnect()
+ textObserver.disconnect()
  $('loans').classList.toggle('active',loanView)
  if(loanView){
   document.body.classList.remove('writing')

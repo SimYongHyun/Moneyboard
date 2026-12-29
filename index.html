@@ -142,7 +142,7 @@ body{background:#f6f8fc}
 </template>
 <template id="durun">
 <link rel="stylesheet" href="./src/loans.css?v=blue1">
-<link rel="stylesheet" href="./src/blue.css?v=1">
+<link rel="stylesheet" href="./src/blue.css?v=2">
 <header><div class="wrap bar"><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#3182f6"/><path d="M9 15a3 3 0 0 1 3-3l14-4a2 2 0 0 1 2 2v6" fill="#afd6ff"/><rect x="8" y="14" width="24" height="17" rx="4" fill="white"/><rect x="22" y="19" width="11" height="7" rx="3.5" fill="#3182f6"/><circle cx="26" cy="22.5" r="1.25" fill="white"/></svg>가계부</div><nav><button id="overview" class="active">한눈에 보기</button><button id="write">월별 작성</button><button id="history">지출 리포트</button><button id="loans">대출금 관리</button></nav><div class="tools" id="account"></div></div></header>
 <main class="wrap" id="app"><div class="card">가계부 연결 중…</div></main><dialog id="modal"><form id="form"><div class="line"><h2 id="modalTitle"></h2><button type="button" aria-label="닫기" id="close">✕</button></div><div id="fields"></div><p id="error" role="alert"></p><button class="primary" id="save">저장하기</button></form></dialog><div id="toast" role="status" hidden></div>
 <template id="art">
@@ -162,6 +162,6 @@ body{background:#f6f8fc}
 const legacy=new URLSearchParams(location.search).has('classic')
 const ui=document.getElementById(legacy?'classic':'durun')
 document.body.replaceChildren(ui.content.cloneNode(true))
-try{await import(legacy?'./src/app.js?v=blue1':'./src/durun.js?v=blue1')}catch(err){console.error(err);document.getElementById('app').textContent='가계부를 불러오지 못했습니다. 연결을 확인하고 새로고침해 주세요.'}
+try{await import(legacy?'./src/app.js?v=blue1':'./src/durun.js?v=blue2')}catch(err){console.error(err);document.getElementById('app').textContent='가계부를 불러오지 못했습니다. 연결을 확인하고 새로고침해 주세요.'}
 </script></body></html>
 
