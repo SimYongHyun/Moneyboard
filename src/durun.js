@@ -3,10 +3,12 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-
 import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js'
 import {getFirestore,doc,collection,getDoc,getDocsFromServer,runTransaction,onSnapshot,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js'
 import {firebaseConfig} from '../firebase-config.js'
-import {recurringOccurrences} from './model.js?v=calendar1'
+import {activeEntry,recurringOccurrences} from './model.js?v=ledger-20261230'
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app)
 let skips={},records=[],rules=[],stops=[],family,session=0,version=0
-const stamp=r=>JSON.stringify(r?.updatedAt||null)
+const stamp=r=>r?.updatedAt?.seconds!=null
+ ? [r.updatedAt.seconds,r.updatedAt.nanoseconds].join(':') : JSON.stringify(r?.updatedAt??null)
+const ledgerDocs=snap=>snap.docs.map(d=>({...d.data(),id:d.id})).filter(r=>activeEntry(r,r.date))
 const problem=message=>Object.assign(Error(message),{status:400})
 function gate(message,action){
  $('modal').close();$('fields').replaceChildren();$('account').replaceChildren()
@@ -47,7 +49,7 @@ function startAuth(){
  for(const key of ['transactions','recurringRules']){
  stops.push(onSnapshot(collection(db,'households',hid,key),{includeMetadataChanges:true},snap=>{
  if(id!==session||snap.metadata.hasPendingWrites||snap.metadata.fromCache)return
- const values=snap.docs.map(d=>({...d.data(),id:d.id}))
+ const values=ledgerDocs(snap)
  if(key==='transactions')records=values;else rules=values
  ready.add(key);version++
  if(ready.size!==2)return
@@ -76,14 +78,14 @@ function read(m){
  rows.push({id:r.id,t:r.title,v:refund?-r.amount:r.amount,c,w,day,date:r.date,bank:r.account||'',note:r.memo||'',paid:!!r.paid})
  original.set(r.id,r)
  }
- return {rev:version,data:{pay,rows},original,income}
+ return {rev:version,data:{pay,rows},original,income,ruleById:new Map(rules.map(r=>[r.id,r]))}
 }
 function changes(data){
  const ops=[],before=new Map(state.data.rows.map(r=>[r.id,r])),newIds=new Set(data.rows.map(r=>r.id))
  function push(old,id,value){
  if(old?.recurringRuleId&&(!value||value.date!==old.date))throw problem('반복 거래 삭제와 일정 변경은 기존 머니보드에서 해 주세요.')
  const key=old?.virtual?old.recurringRuleId+'_'+old.date.slice(0,7):id
- ops.push({old,key,value})
+ ops.push({old,key,value,rule:old?.virtual?state.ruleById.get(old.recurringRuleId):null})
  }
  for(const r of before.values())if(!newIds.has(r.id))push(state.original.get(r.id),r.id,null)
  for(const [i,row] of data.rows.entries()){
@@ -101,7 +103,7 @@ function changes(data){
  }
  for(const i of [0,1]){
  if(data.pay[i]===state.data.pay[i])continue
- const person=i?'s':'y',id='durun_salary_'+month+'_'+person
+ const person=i?'s':'y',id=(month.startsWith('2027-')?'durun_salary_v2_':'durun_salary_')+month+'_'+person
  const entries=state.income[i],existing=entries.find(x=>x.id===id)||entries.find(x=>/^(월급|급여|월급 수령)$/.test(x.title))
  const amount=data.pay[i]-state.data.pay[i]+(existing?.amount||0)
  if(amount<0)throw problem('기존 수입보다 낮은 금액은 기존 머니보드에서 해당 수입을 수정하세요.')
@@ -110,8 +112,7 @@ function changes(data){
  return ops
 }
 async function saveData(data){
- const id=session,rev=state.rev
- if(rev!==version)throw problem('다른 기기에서 변경했습니다. 편집본을 CSV로 보관하고 새로고침하세요.')
+ const id=session
  const ops=changes(data)
  if(!ops.length)return read(month)
  if(ops.length>240)throw problem('한 번에 최대 240개 항목을 저장할 수 있습니다.')
@@ -120,9 +121,11 @@ async function saveData(data){
  await runTransaction(db,async tx=>{
  const refs=ops.map(op=>doc(db,'households',family,'transactions',op.key))
  const snapshots=await Promise.all(refs.map(ref=>tx.get(ref)))
+ const sources=await Promise.all(ops.map(({rule})=>rule?tx.get(doc(db,'households',family,'recurringRules',rule.id)):null))
  if(session!==id)throw problem('로그인 상태가 바뀌었습니다.')
- ops.forEach(({old,value},i)=>{
+ ops.forEach(({old,value,rule},i)=>{
  const found=snapshots[i],exists=old&&!old.virtual
+ if(old?.virtual&&(!sources[i]?.exists()||stamp(sources[i].data())!==stamp(rule)))throw problem('반복 거래 설정이 변경됐습니다. 최신 내역을 확인하세요.')
  if(found.exists()!==!!exists||(exists&&stamp(found.data())!==stamp(old)))throw problem('다른 기기에서 먼저 저장했습니다. 최신 내역을 확인하세요.')
  if(!value)tx.delete(refs[i])
  else if(exists)tx.update(refs[i],{...value,updatedAt:serverTimestamp()})
@@ -134,11 +137,11 @@ async function saveData(data){
  })
  })
  if(session!==id)throw problem('로그인 상태가 바뀌었습니다.')
- if(version===rev){
-  const snapshot=await getDocsFromServer(txs)
-  if(session!==id)throw problem('로그인 상태가 바뀌었습니다.')
-  if(version===rev){records=snapshot.docs.map(d=>({...d.data(),id:d.id}));version++}
- }
+ // A metadata event or a change in another month does not identify this commit.
+ const afterCommit=version
+ const snapshot=await getDocsFromServer(txs)
+ if(session!==id)throw problem('로그인 상태가 바뀌었습니다.')
+ if(version===afterCommit){records=ledgerDocs(snapshot);version++}
  return read(month)
 }
 
@@ -154,7 +157,7 @@ const won=n=>n.toLocaleString('ko-KR')+'원',sum=rows=>rows.reduce((a,r)=>a+r.v,
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date())
 function shift(m,n){const [y,k]=m.split('-').map(Number);return new Date(Date.UTC(y,k-1+n,1)).toISOString().slice(0,7)}
 const current=()=>today().slice(0,7)
-let month=current(),names=['용현','선영','공동'],user=0,state,historyView=false,gen=0,timer,busy=false,logged=false
+let month=current(),names=['남편','아내','공동'],user=0,state,historyView=false,gen=0,timer,busy=false,logged=false
 const end=()=>billDate(month,31),start=()=>month+'-01',payday=()=>month+'-25'
 let writing=false,dirty=false,draft
 const uid=()=>crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)
@@ -376,7 +379,7 @@ function renderReport(){
  <div class="insight">${icon('wallet',19)}<div>${hint} ${open.length?'미완료 지출은 '+open.length+'건으로 '+won(sum(open))+'입니다.':''}</div></div>
  <div class="rgrid">
  <div class="card distribution"><div class="line"><h2>지출 비중</h2><div class="switch"><button id="byCat">항목별</button><button id="byCard">카드별</button></div></div><div id="donut"></div></div>
- <div class="card"><h2>용현 · 선영 · 공동 지출</h2>
+ <div class="card"><h2>남편 · 아내 · 공동 지출</h2>
  <div class="share">${groups.map(g=>`<i style="width:${positive?100*Math.max(0,g.v)/positive:0}%;background:${g.color}"></i>`).join('')}</div>
  ${groups.map(g=>legend(g,positive)).join('')}
  <div class="rule"></div><div class="line"><h2>최근 6개월 지출</h2><small>월 선택 가능</small></div>

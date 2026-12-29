@@ -95,12 +95,19 @@ export function validateTransaction(r) {
   if (r.paidDate && !validDate(r.paidDate)) throw Error('실제 납부일을 확인하세요.');
   return r;
 }
+// Reversible 2027 ledger reset. Keep other years and all subsequent entries.
+const resetAt = Date.parse('2026-12-30T00:40:00+09:00');
+export function activeEntry(record, period) {
+  if (!period?.startsWith('2027-')) return true;
+  const time = record.createdAt ?? record.updatedAt;
+  return (time?.toMillis?.() ?? (time?.seconds != null ? time.seconds * 1000 : new Date(time ?? 0).getTime())) >= resetAt;
+}
 export function recurringOccurrences(rules, transactions, key, skips = {}) {
   const excluded = new Set(skips?.[key] || []);
-  return rules.filter(rule => !excluded.has(rule.id) && rule.startMonth <= key && (!rule.endMonth || rule.endMonth >= key))
+  return rules.filter(rule => activeEntry(rule, key) && !excluded.has(rule.id) && rule.startMonth <= key && (!rule.endMonth || rule.endMonth >= key))
     .filter(rule => !rule.installments || (Number(key.slice(0, 4)) - Number(rule.startMonth.slice(0, 4))) * 12 + Number(key.slice(5)) - Number(rule.startMonth.slice(5)) < rule.installments)
     .filter(rule => !transactions.some(t => t.recurringRuleId === rule.id && monthOf(t.date) === key))
-    .map(rule => ({ ...rule, id: `virtual:${rule.id}:${key}`, date: `${key}-${String(Math.min(rule.day, new Date(Number(key.slice(0, 4)), Number(key.slice(5)), 0).getDate())).padStart(2, '0')}`, virtual: true, paid: false }));
+    .map(rule => ({ ...rule, recurringRuleId: rule.id, id: `virtual:${rule.id}:${key}`, date: `${key}-${String(Math.min(rule.day, new Date(Number(key.slice(0, 4)), Number(key.slice(5)), 0).getDate())).padStart(2, '0')}`, virtual: true, paid: false }));
 }
 export function csvCell(value) { return `"${String(value ?? '').replaceAll('"', '""')}"`; }
 

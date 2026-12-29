@@ -334,7 +334,7 @@ test('개인 설정, 반복 납부, JSON 백업과 중복 가져오기', async (
     await page.locator('#ledgerForm [name=startMonth]').fill('2026-11');
     await page.getByRole('button', { name: '기록 저장' }).click();
     await page.locator('details.card summary').click();
-    await page.getByText('용현', { exact: true }).first().waitFor();
+    await page.getByText('남편', { exact: true }).first().waitFor();
     await page.locator('.sidebar [data-audit]').click();
     await page.getByRole('heading', { name: '수정 이력' }).waitFor();
     await page.getByText('반복 거래 등록').waitFor();
@@ -388,6 +388,7 @@ test('두런 기본 화면 · 달력 월 · 카드 청구액 및 대출 상환 �
   await page.clock.setFixedTime(new Date('2026-11-05T03:00:00Z'));
   await page.route('**/firebase-config.js',route=>route.fulfill({contentType:'text/javascript',body:'export const firebaseConfig={}' }));
   const f = firestoreModule + `
+  window.remoteChange=()=>mutate({path:'households/family/transactions/previous-y'},{amount:1300,updatedAt:new Date()})
   export async function getDocsFromServer(ref){return snapshot(ref)}
   export async function runTransaction(db,cb){
     const ops=[];
@@ -411,7 +412,7 @@ test('두런 기본 화면 · 달력 월 · 카드 청구액 및 대출 상환 �
   assert.equal(await page.innerText('#stat1'),'6,500원');
   for(let step=0; step<3; step++) await page.click('#next');
   assert.equal(await page.innerText('.period'),'2027.02.01 ~ 2027.02.28');
-  assert.equal(await page.innerText('#stat1'),'1,500원');
+  assert.equal(await page.innerText('#stat1'),'0원');
   await page.click('#history');
   await page.click('#write');
   assert.equal(await page.innerText('.period'),'2026.11.01 ~ 2026.11.30');
@@ -432,6 +433,7 @@ test('두런 기본 화면 · 달력 월 · 카드 청구액 및 대출 상환 �
   await page.fill('[data-pay="0"]','10000');
   await card.locator('[data-f=day]').selectOption('1');
   await card.locator('[data-f=note]').fill('할부 500원');
+  await page.evaluate(()=>window.remoteChange());
   await page.click('#savebook');
   await page.waitForSelector('#savebook:disabled');
   assert.equal(await page.innerText('#card1'),'1,234원');

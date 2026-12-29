@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validDate, integer, validateDelivery, deliveryTotals, recovery, householdTotals, recurringOccurrences, expectedIncomeDate } from '../src/model.js';
+import { activeEntry, validDate, integer, validateDelivery, deliveryTotals, recovery, householdTotals, recurringOccurrences, expectedIncomeDate } from '../src/model.js';
 
 const earning = (workDate, platform, grossIncome, settlementDeduction = 0) => ({ kind: 'income', workDate, platform, grossIncome, settlementDeduction, deliveryCount: 1, workHours: 1, distanceKm: 5, memo: '' });
 const cost = (workDate, amount) => ({ kind: 'expense', workDate, amount, category: '주유비', memo: '' });
@@ -49,4 +49,17 @@ test('반복 거래는 지정월과 할부 회차에만 나타난다', () => {
   assert.equal(recurringOccurrences([rule], [], '2026-10').length, 1);
   assert.equal(recurringOccurrences([rule], [], '2026-11').length, 0);
   assert.equal(recurringOccurrences([rule], [{ recurringRuleId: 'r', date: '2026-10-31' }], '2026-10').length, 0);
+});
+
+test('2027년 기존 내역만 비우고 이후 등록과 다른 연도는 유지한다', () => {
+  const old = { id: 'old', createdAt: { seconds: 1798500000 }, startMonth: '2026-01', day: 3 };
+  const fresh = { ...old, id: 'fresh', createdAt: { seconds: 1798761600 } };
+  for (let m = 1; m <= 12; m++) {
+    const month = '2027-' + String(m).padStart(2, '0');
+    assert.equal(activeEntry(old, month), false);
+    assert.equal(activeEntry(fresh, month), true);
+    assert.deepEqual(recurringOccurrences([old, fresh], [], month).map(r => r.recurringRuleId), ['fresh']);
+  }
+  assert.equal(activeEntry(old, '2026-12'), true);
+  assert.equal(activeEntry(old, '2028-01'), true);
 });

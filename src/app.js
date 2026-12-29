@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebas
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import { getFirestore, collection, doc, getDoc, onSnapshot, query, limit, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
-import { won, monthKey, monthOf, validDate, integer, validateDelivery, deliveryTotals, recovery, householdTotals, validateTransaction, recurringOccurrences, expectedIncomeDate, csvCell } from './model.js?v=calendar1';
+import { activeEntry, won, monthKey, monthOf, validDate, integer, validateDelivery, deliveryTotals, recovery, householdTotals, validateTransaction, recurringOccurrences, expectedIncomeDate, csvCell } from './model.js?v=ledger-20261230';
 
 const root = document.getElementById('app');
 const dialog = document.getElementById('recordDialog');
@@ -47,7 +47,7 @@ function applyBranding() {
     if (!rule || !text || text.querySelector('.rule-owner')) return;
     const tag = document.createElement('span');
     tag.className = `tag rule-owner ${rule.person === 'y' ? 'blue' : 'red'}`;
-    tag.textContent = rule.person === 'y' ? '용현' : '선영';
+    tag.textContent = rule.person === 'y' ? '남편' : '아내';
     text.prepend(tag, ' ');
   });
   root.querySelectorAll('.ledger-columns .ledger-table tbody tr').forEach(row => {
@@ -79,6 +79,7 @@ function subscribe(key, path) {
   const unsubscribe = onSnapshot(query(collection(db, ...path), limit(5000)), { includeMetadataChanges: true }, snapshot => {
     if (snapshot.docs.length >= 5000) { state.status = 'error'; state.error = `${key} 기록이 5,000건에 도달했습니다. 백업 후 데이터 범위를 나누어야 합니다.`; authScreen(); return; }
     state[key] = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+    if (key === 'transactions') state[key] = state[key].filter(r => activeEntry(r, r.date));
     if (key === 'earnings') state[key] = state[key].map(record => ({ ...record, settlementDeduction: 0 }));
     state.loaded[key] = true;
     state.offline = snapshot.metadata.fromCache;
@@ -137,7 +138,7 @@ function family() {
   return `<section class="card family-card feature"><div class="family-top"><div><span class="tag blue">우리집 가계부 현황</span><div class="sectionsub">${state.year}년 ${state.month}월 · 부부 합산</div></div><button class="pill-btn soft" type="button" data-page="ledger">상세 장부 ↗</button></div><div class="family-headline"><div class="micro">이번 달 예상 잔여 금액</div><strong class="primary-amount mono">${value(t.balance)}</strong></div><div class="family-kpis"><div><div class="micro">이번 달 수령</div><strong class="mono">${value(t.income)}</strong></div><div><div class="micro">지출 예정</div><strong class="mono">${value(t.expense)}</strong></div><div><div class="micro">예상 잔여액</div><strong class="mono plus">${value(t.balance)}</strong></div></div></section>`;
 }
 function peopleCards() {
-  const t = house(selectedMonth()); return `<div class="household-quick">${[['y', '용현', '용'], ['s', '선영', '선']].map(([key, name, icon]) => `<div class="people-card"><div class="inline"><span class="avatar ${key === 's' ? 'pink' : ''}">${icon}</span><div><b>${name}</b><div class="micro">월급 ${t[key].items.length ? money(t[key].income) : '—'}</div></div></div><div style="text-align:right"><div class="micro">예상 잔여</div><b class="mono">${t[key].items.length ? money(t[key].balance) : '—'}</b></div></div>`).join('')}</div>`;
+  const t = house(selectedMonth()); return `<div class="household-quick">${[['y', '남편', '남'], ['s', '아내', '아']].map(([key, name, icon]) => `<div class="people-card"><div class="inline"><span class="avatar ${key === 's' ? 'pink' : ''}">${icon}</span><div><b>${name}</b><div class="micro">월급 ${t[key].items.length ? money(t[key].income) : '—'}</div></div></div><div style="text-align:right"><div class="micro">예상 잔여</div><b class="mono">${t[key].items.length ? money(t[key].balance) : '—'}</b></div></div>`).join('')}</div>`;
 }
 function annualGraph() {
   const values = Array.from({ length: 12 }, (_, i) => { const t = householdTotals(state.transactions, monthKey(state.year, i + 1)); return t.hasData ? t.expense : null; });
@@ -162,7 +163,7 @@ const ledgerOrder = (a, b) => {
   return b.date.localeCompare(a.date);
 };
 function personPanel(person, key) {
-  const name = key === 'y' ? '용현' : '선영';
+  const name = key === 'y' ? '남편' : '아내';
   const entries = person.items.filter(r => state.filter === 'all' || r.type === state.filter).sort(ledgerOrder);
   return `<section class="ledger-panel ${key === 's' ? 'pink' : ''}"><div class="ledger-panel-head"><div><strong>${name} 거래 장부</strong><div class="ledger-panel-sub">예상 잔여 ${person.items.length ? money(person.balance) : '—'} · ${entries.length}건</div></div><span class="tag ${key === 's' ? 'red' : 'blue'}">${person.items.length ? money(person.expense) : '—'}</span></div>${entries.length ? `<div class="overflow-x"><table class="ledger-table"><thead><tr><th>거래 항목</th><th>구분</th><th>결제일</th><th class="memo">결제처</th><th>처리</th><th style="text-align:right">금액</th><th>관리</th></tr></thead><tbody>${entries.map(r => `<tr><td>${r.virtual ? '<small class="recurring-prefix">(반복)</small> ' : ''}${escapeHtml(r.title)}</td><td><span class="tag ${typeTagClass(r.type)}">${escapeHtml(typeLabels[r.type])}</span></td><td>${escapeHtml(r.date.slice(5))}</td><td class="memo">${escapeHtml(r.paymentMethod || r.account)}</td><td class="pay-status"><button class="paytoggle ${r.paid ? 'paid' : ''}" data-pay="${escapeHtml(r.id)}">${r.paid ? '완료' : '미완료'}</button></td><td class="amount mono">${money(r.amount)}</td><td><button class="small-action" data-ledger-edit="${escapeHtml(r.id)}">수정</button> <button class="small-action danger" data-ledger-delete="${escapeHtml(r.id)}">삭제</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="no-data">이 달에는 가계부 자료가 없습니다.</div>'}<div class="ledger-foot"><span>${name} 지출 합계</span><span>${person.items.length ? money(person.expense) : '—'}</span></div></section>`;
 }
@@ -179,7 +180,7 @@ function categoryExpenseGraph() {
 }
 function ledger() {
   const t = house(selectedMonth()), shown = t.hasData, value = n => shown ? money(n) : '—';
-  return shell(`${heading('우리집 월별 가계부', '부부 합산 현황과 용현·선영 병렬 장부를 함께 확인합니다.')}<section class="ledger-overview surface"><div class="ledger-lead"><div><span class="tag blue">우리집 이번 달 현황</span><div class="sectionsub">이번 달 예상 잔여 금액</div><div class="counter mono">${value(t.balance)}</div></div><button class="pill-btn ledger-add-btn" data-ledger-add>+ 지출 등록</button></div><div class="ledger-mini"><span>수령액 <b>${value(t.income)}</b></span><span>지출 예정 <b>${value(t.expense)}</b></span><span>용현 잔여 <b>${t.y.items.length ? money(t.y.balance) : '—'}</b></span><span>선영 잔여 <b>${t.s.items.length ? money(t.s.balance) : '—'}</b></span></div></section><div class="between wrap"><div class="filter-row"><span class="tag blue">월별 장부</span><span class="tag">용현/선영 병렬 보기</span><select data-filter aria-label="거래 분류 필터"><option value="all">전체</option>${['income', 'expense'].map(v => `<option value="${v}" ${v === state.filter ? 'selected' : ''}>${typeLabels[v]}</option>`).join('')}</select></div><div class="inline"><button class="pill-btn" data-rule-add>반복 등록</button><button class="pill-btn" data-copy-previous>이전월 복사</button><button class="pill-btn" data-backup="json">JSON 백업</button><button class="pill-btn" data-backup="csv">연간 CSV</button><button class="pill-btn" data-import>가져오기</button></div></div><div class="ledger-columns">${personPanel(t.y, 'y')}${personPanel(t.s, 's')}</div><div class="ledger-footer"><div><div class="micro">용현 지출 합계</div><b>${t.y.items.length ? money(t.y.expense) : '—'}</b></div><div><div class="micro">선영 지출 합계</div><b>${t.s.items.length ? money(t.s.expense) : '—'}</b></div><div><div class="micro">부부 총 잔여 예상액</div><b class="plus">${value(t.balance)}</b></div></div>${categoryExpenseGraph()}<details class="card"><summary>반복 거래 ${state.rules.length}건 관리</summary><div class="investment-list">${state.rules.map(r => `<div class="between"><span>${escapeHtml(r.title)} · ${money(r.amount)} · 매월 ${r.day}일${r.installments ? ` · ${r.installments}회 할부` : ''}</span><span><button class="small-action" data-rule-edit="${escapeHtml(r.id)}">수정</button> <button class="small-action danger" data-rule-delete="${escapeHtml(r.id)}">삭제</button></span></div>`).join('')}</div></details><div class="note">카드 사용액은 지출로, 카드대금 납부는 내부 이체로 등록하세요. 저축·대출 원금·내부 이체는 지출 합계에서 제외합니다.</div>`);
+  return shell(`${heading('우리집 월별 가계부', '부부 합산 현황과 남편·아내 병렬 장부를 함께 확인합니다.')}<section class="ledger-overview surface"><div class="ledger-lead"><div><span class="tag blue">우리집 이번 달 현황</span><div class="sectionsub">이번 달 예상 잔여 금액</div><div class="counter mono">${value(t.balance)}</div></div><button class="pill-btn ledger-add-btn" data-ledger-add>+ 지출 등록</button></div><div class="ledger-mini"><span>수령액 <b>${value(t.income)}</b></span><span>지출 예정 <b>${value(t.expense)}</b></span><span>남편 잔여 <b>${t.y.items.length ? money(t.y.balance) : '—'}</b></span><span>아내 잔여 <b>${t.s.items.length ? money(t.s.balance) : '—'}</b></span></div></section><div class="between wrap"><div class="filter-row"><span class="tag blue">월별 장부</span><span class="tag">남편/아내 병렬 보기</span><select data-filter aria-label="거래 분류 필터"><option value="all">전체</option>${['income', 'expense'].map(v => `<option value="${v}" ${v === state.filter ? 'selected' : ''}>${typeLabels[v]}</option>`).join('')}</select></div><div class="inline"><button class="pill-btn" data-rule-add>반복 등록</button><button class="pill-btn" data-copy-previous>이전월 복사</button><button class="pill-btn" data-backup="json">JSON 백업</button><button class="pill-btn" data-backup="csv">연간 CSV</button><button class="pill-btn" data-import>가져오기</button></div></div><div class="ledger-columns">${personPanel(t.y, 'y')}${personPanel(t.s, 's')}</div><div class="ledger-footer"><div><div class="micro">남편 지출 합계</div><b>${t.y.items.length ? money(t.y.expense) : '—'}</b></div><div><div class="micro">아내 지출 합계</div><b>${t.s.items.length ? money(t.s.expense) : '—'}</b></div><div><div class="micro">부부 총 잔여 예상액</div><b class="plus">${value(t.balance)}</b></div></div>${categoryExpenseGraph()}<details class="card"><summary>반복 거래 ${state.rules.length}건 관리</summary><div class="investment-list">${state.rules.map(r => `<div class="between"><span>${escapeHtml(r.title)} · ${money(r.amount)} · 매월 ${r.day}일${r.installments ? ` · ${r.installments}회 할부` : ''}</span><span><button class="small-action" data-rule-edit="${escapeHtml(r.id)}">수정</button> <button class="small-action danger" data-rule-delete="${escapeHtml(r.id)}">삭제</button></span></div>`).join('')}</div></details><div class="note">카드 사용액은 지출로, 카드대금 납부는 내부 이체로 등록하세요. 저축·대출 원금·내부 이체는 지출 합계에서 제외합니다.</div>`);
 }
 const cardCatalog = [
   { key: 'shinhan-y', name: '신한카드', person: 'y' },
@@ -188,7 +189,7 @@ const cardCatalog = [
   { key: 'living-common', name: '생활비 카드', person: 'common' }
 ];
 const cardCategories = ['식비', '장보기', '주거·관리비', '통신·구독', '교통·차량', '쇼핑', '의료·건강', '미용·관리', '문화·여가', '여행·숙박', '경조사·선물', '보험·금융', '교육·자기계발', '반려동물', '기타'];
-const personName = key => key === 's' ? '선영' : key === 'common' ? '공용' : '용현';
+const personName = key => key === 's' ? '아내' : key === 'common' ? '공용' : '남편';
 const cardLabel = card => card.person === 'common' ? `${card.name} (공용)` : `${card.name} · ${personName(card.person)}`;
 const activeCard = () => cardCatalog.find(card => card.key === state.cardKey) || cardCatalog[0];
 const installmentElapsedMonths = record => {
@@ -201,7 +202,7 @@ function cardMonthlyAmount(record) {
   const elapsed = installmentElapsedMonths(record), regular = Math.round(record.amount / record.installmentMonths);
   return elapsed === record.installmentMonths - 1 ? record.amount - regular * (record.installmentMonths - 1) : regular;
 }
-const cardRows = card => state.cardDetails.filter(record => record.cardKey === card.key && (monthOf(record.date) === selectedMonth() || (installmentActive(record) && !state.household?.installmentSkips?.[selectedMonth()]?.includes(record.id)))).sort((a, b) => b.date.localeCompare(a.date)).map(record => ({ ...record, amount: cardMonthlyAmount(record), memo: [record.memo, record.paymentType === 'installment' ? `${installmentLabel(record)} · 총 ${money(record.amount)}` : ''].filter(Boolean).join(' · ') }));
+const cardRows = card => state.cardDetails.filter(record => record.cardKey === card.key && activeEntry(record, selectedMonth()) && (monthOf(record.date) === selectedMonth() || (installmentActive(record) && !state.household?.installmentSkips?.[selectedMonth()]?.includes(record.id)))).sort((a, b) => b.date.localeCompare(a.date)).map(record => ({ ...record, amount: cardMonthlyAmount(record), memo: [record.memo, record.paymentType === 'installment' ? `${installmentLabel(record)} · 총 ${money(record.amount)}` : ''].filter(Boolean).join(' · ') }));
 function installmentLabel(record) {
   if (record.paymentType !== 'installment' || !record.installmentMonths) return '일시불';
   const elapsed = Math.max(0, installmentElapsedMonths(record));
@@ -290,7 +291,7 @@ function render() {
   if (filter) filter.value = state.filter;
   document.title = `우리집 머니보드 · ${state.page === 'home' ? '홈' : state.page === 'ledger' ? '가계부' : state.page === 'cards' ? '카드 상세 내역' : '부업'}`;
   if (!chatWidget && !chatLoading) {
-    chatLoading = import('./chat-widget.js?v=20261105-4').then(({ mountChatbot }) => {
+    chatLoading = import('./chat-widget.js?v=ledger-20261230').then(({ mountChatbot }) => {
       if (state.status === 'ready' && !chatWidget) chatWidget = mountChatbot(() => ({
         status: state.status, year: state.year, month: state.month, offline: state.offline,
         deliveryEnabled: hasDelivery(), transactions: state.transactions, rules: state.rules, recurringSkips: state.household?.recurringSkips, installmentSkips: state.household?.installmentSkips, cardDetails: state.cardDetails,
@@ -339,7 +340,7 @@ function openLedger(record = null, recurring = false) {
   const r = record || {}, editing = !!record, isRule = recurring;
   const date = r.date || selectedMonth() + '-01';
   openDialog(editing ? '가계부 기록 수정' : isRule ? '반복 거래 등록' : '가계부 기록 등록', '내부 이체·저축·대출 원금은 지출 합계에서 제외됩니다.',
-    `<form id="ledgerForm" data-id="${escapeHtml(r.id || '')}" data-rule="${isRule ? 'true' : 'false'}">${choice('담당자', 'person', [['y', '용현'], ['s', '선영']], r.person || 'y')}${choice('분류', 'type', Object.entries(typeLabels), r.type || 'expense')}${field('항목 이름', 'title', r.title || '', { required: true, maxLength: 100 })}<div class="form-row">${field('금액 (원)', 'amount', r.amount ?? '', { currency: true, required: true })}${isRule ? field('반복 시작월', 'startMonth', r.startMonth || selectedMonth(), { type: 'month', required: true }) : field('거래·결제일', 'date', date, { type: 'date', required: true })}</div>${isRule ? `<div class="form-row three">${field('반복 종료월 (선택)', 'endMonth', r.endMonth || '', { type: 'month' })}${field('매월 결제일', 'day', r.day || 1, { type: 'number', min: 1, step: 1 })}${field('할부 총 회차 (0=계속)', 'installments', r.installments || 0, { type: 'number', min: 0, step: 1 })}</div>` : ''}<div class="form-row">${field('카테고리', 'category', r.category || '')}${field('결제 수단', 'paymentMethod', r.paymentMethod || '')}</div>${field('계좌·결제처', 'account', r.account || '')}${field('메모', 'memo', r.memo || '')}${!isRule ? `<div class="form-row">${choice('납부 상태', 'paid', [['false', '미완료'], ['true', '완료']], String(r.paid || false))}${field('실제 납부일 (선택)', 'paidDate', r.paidDate || '', { type: 'date' })}</div>` : ''}${buttons(editing)}</form>`);
+    `<form id="ledgerForm" data-id="${escapeHtml(r.id || '')}" data-rule="${isRule ? 'true' : 'false'}">${choice('담당자', 'person', [['y', '남편'], ['s', '아내']], r.person || 'y')}${choice('분류', 'type', Object.entries(typeLabels), r.type || 'expense')}${field('항목 이름', 'title', r.title || '', { required: true, maxLength: 100 })}<div class="form-row">${field('금액 (원)', 'amount', r.amount ?? '', { currency: true, required: true })}${isRule ? field('반복 시작월', 'startMonth', r.startMonth || selectedMonth(), { type: 'month', required: true }) : field('거래·결제일', 'date', date, { type: 'date', required: true })}</div>${isRule ? `<div class="form-row three">${field('반복 종료월 (선택)', 'endMonth', r.endMonth || '', { type: 'month' })}${field('매월 결제일', 'day', r.day || 1, { type: 'number', min: 1, step: 1 })}${field('할부 총 회차 (0=계속)', 'installments', r.installments || 0, { type: 'number', min: 0, step: 1 })}</div>` : ''}<div class="form-row">${field('카테고리', 'category', r.category || '')}${field('결제 수단', 'paymentMethod', r.paymentMethod || '')}</div>${field('계좌·결제처', 'account', r.account || '')}${field('메모', 'memo', r.memo || '')}${!isRule ? `<div class="form-row">${choice('납부 상태', 'paid', [['false', '미완료'], ['true', '완료']], String(r.paid || false))}${field('실제 납부일 (선택)', 'paidDate', r.paidDate || '', { type: 'date' })}</div>` : ''}${buttons(editing)}</form>`);
 }
 function openCardDetail(record = null) {
   const card = record ? cardCatalog.find(item => item.key === record.cardKey) : activeCard();
@@ -376,14 +377,14 @@ function openSettings() {
 }
 function auditMillis(value) { return value?.toDate ? value.toDate().getTime() : value instanceof Date ? value.getTime() : Number(value?.seconds || 0) * 1000; }
 function auditTime(value) { const time = auditMillis(value); return time ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(time)) : '저장 중'; }
-function auditActor(uid) { return uid === state.household?.ownerUid ? '용현' : '선영'; }
+function auditActor(uid) { return uid === state.household?.ownerUid ? '남편' : '아내'; }
 async function writeAudit(action, target, summary) {
   const ref = doc(collection(db, 'households', state.access.householdId, 'auditLogs'));
   await setDoc(ref, { actorUid: state.user.uid, action, target, summary: String(summary).slice(0, 160), createdAt: serverTimestamp() });
 }
 function openAuditLog() {
   const logs = [...state.auditLogs].sort((a, b) => auditMillis(b.createdAt) - auditMillis(a.createdAt)).slice(0, 100);
-  openDialog('수정 이력', '최근 100건을 표시합니다. 기록은 수정하거나 삭제할 수 없습니다.', `<div class="investment-list audit-list">${logs.length ? logs.map(log => `<div class="between align-start"><span><b>${escapeHtml(auditActor(log.actorUid))}</b> · ${escapeHtml(log.target)} ${escapeHtml(log.action)}<br><span class="micro">${escapeHtml(log.summary)}</span></span><span class="micro">${auditTime(log.createdAt)}</span></div>`).join('') : '<div class="no-data">아직 남겨진 수정 이력이 없습니다.</div>'}</div>`);
+  openDialog('수정 이력', '최근 100건을 표시합니다. 기록은 수정하거나 삭제할 수 없습니다.', `<div class="investment-list audit-list">${logs.length ? logs.map(log => `<div class="between align-start"><span><b>${escapeHtml(auditActor(log.actorUid))}</b> · ${escapeHtml(log.target)} ${escapeHtml(log.action)}<br><span class="micro">${escapeHtml(log.summary.replace(/^용현 ·/, '남편 ·').replace(/^선영 ·/, '아내 ·'))}</span></span><span class="micro">${auditTime(log.createdAt)}</span></div>`).join('') : '<div class="no-data">아직 남겨진 수정 이력이 없습니다.</div>'}</div>`);
 }
 async function saveSettings(form) {
   const ref = doc(db, 'users', state.user.uid, 'settings', 'app');
@@ -405,7 +406,7 @@ async function saveLedger(form) {
   const ref = documentId ? doc(db, 'households', state.access.householdId, path, documentId) : doc(collection(db, 'households', state.access.householdId, path));
   if (documentId && !id.startsWith('virtual:')) await updateDoc(ref, { ...value, updatedAt: serverTimestamp() });
   else await setDoc(ref, { ...value, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-  await writeAudit(id ? '수정' : '등록', rule ? '반복 거래' : '가계부 기록', `${value.person === 'y' ? '용현' : '선영'} · ${value.title} · ${money(value.amount)}`);
+  await writeAudit(id ? '수정' : '등록', rule ? '반복 거래' : '가계부 기록', `${value.person === 'y' ? '남편' : '아내'} · ${value.title} · ${money(value.amount)}`);
   if (!rule) { state.year = Number(value.date.slice(0, 4)); state.month = Number(value.date.slice(5, 7)); }
   closeDialog(); render(); notify('가계부 기록을 저장했습니다.');
 }
@@ -527,7 +528,7 @@ async function removeLedger(id) {
   const r = state.transactions.find(item => item.id === id); if (!r) return;
   if (!confirm(`${r.title} 기록을 삭제하시겠습니까?`)) return;
   await deleteDoc(doc(db, 'households', state.access.householdId, 'transactions', id));
-  await writeAudit('삭제', '가계부 기록', `${r.person === 'y' ? '용현' : '선영'} · ${r.title} · ${money(r.amount)}`);
+  await writeAudit('삭제', '가계부 기록', `${r.person === 'y' ? '남편' : '아내'} · ${r.title} · ${money(r.amount)}`);
   notify('기록을 삭제했습니다.');
 }
 async function togglePaid(id) {
@@ -538,7 +539,7 @@ async function togglePaid(id) {
     const value = cleanTransaction({ ...r, paid: true, paidDate: today, recurringRuleId: id.split(':')[1] });
     await setDoc(doc(db, 'households', state.access.householdId, 'transactions', `${value.recurringRuleId}_${monthOf(value.date)}`), { ...value, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   } else await updateDoc(doc(db, 'households', state.access.householdId, 'transactions', id), { paid: !r.paid, paidDate: r.paid ? '' : today, updatedAt: serverTimestamp() });
-  await writeAudit('상태 변경', '가계부 기록', `${r.person === 'y' ? '용현' : '선영'} · ${r.title} · ${r.paid ? '미완료로 변경' : '완료 처리'}`);
+  await writeAudit('상태 변경', '가계부 기록', `${r.person === 'y' ? '남편' : '아내'} · ${r.title} · ${r.paid ? '미완료로 변경' : '완료 처리'}`);
 }
 async function reorderLedger(sourceId, targetId) {
   if (!sourceId || sourceId === targetId) return;
@@ -555,7 +556,7 @@ async function reorderLedger(sourceId, targetId) {
     batch.update(doc(db, ...path), { sortOrder: (index + 1) * 10, updatedAt: serverTimestamp() });
   });
   await batch.commit();
-  await writeAudit('순서 변경', source.virtual ? '반복 거래' : '가계부 기록', `${source.person === 'y' ? '용현' : '선영'} · ${source.title}`);
+  await writeAudit('순서 변경', source.virtual ? '반복 거래' : '가계부 기록', `${source.person === 'y' ? '남편' : '아내'} · ${source.title}`);
   notify('장부 순서를 변경했습니다.');
 }
 let draggedLedgerId = '';
@@ -610,7 +611,7 @@ document.addEventListener('click', async event => {
       const rule = state.rules.find(r => r.id === button.dataset.ruleDelete);
       if (rule && confirm(`반복 거래 ${rule.title}의 규칙 전체를 삭제하시겠습니까? 이미 납부 처리한 개별 기록은 유지됩니다.`)) {
         await deleteDoc(doc(db, 'households', state.access.householdId, 'recurringRules', rule.id));
-        await writeAudit('삭제', '반복 거래', `${rule.person === 'y' ? '용현' : '선영'} · ${rule.title} · ${money(rule.amount)}`);
+        await writeAudit('삭제', '반복 거래', `${rule.person === 'y' ? '남편' : '아내'} · ${rule.title} · ${money(rule.amount)}`);
       }
       return;
     }

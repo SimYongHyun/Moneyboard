@@ -1,4 +1,4 @@
-import { won, monthKey, monthOf, householdTotals, recurringOccurrences, deliveryTotals, recovery } from './model.js?v=calendar1';
+import { activeEntry, won, monthKey, monthOf, householdTotals, recurringOccurrences, deliveryTotals, recovery } from './model.js?v=ledger-20261230';
 
 const noSupport = '아직 해당 질문은 지원하지 않습니다. 아래 추천 질문 중 하나를 선택해 주세요.';
 const seoulDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -65,9 +65,9 @@ const cardMonthlyAmount = (record, key) => {
   const elapsed = cardInstallmentElapsed(record, key), regular = Math.round(record.amount / record.installmentMonths);
   return elapsed === record.installmentMonths - 1 ? record.amount - regular * (record.installmentMonths - 1) : regular;
 };
-const cardDetailRows = (context, period) => monthKeys(period).flatMap(key => (context.cardDetails || []).filter(record => monthOf(record.date) === key || (cardInstallmentActive(record, key) && !context.installmentSkips?.[key]?.includes(record.id))).map(record => ({ ...record, amount: cardMonthlyAmount(record, key), month: key })));
+const cardDetailRows = (context, period) => monthKeys(period).flatMap(key => (context.cardDetails || []).filter(record => activeEntry(record, key) && (monthOf(record.date) === key || (cardInstallmentActive(record, key) && !context.installmentSkips?.[key]?.includes(record.id)))).map(record => ({ ...record, amount: cardMonthlyAmount(record, key), month: key })));
 const cardDetailTerms = ['주유', '기름', '교통', '차량', '식비', '장보기', '주거', '관리비', '통신', '구독', '쇼핑', '의료', '건강', '미용', '문화', '여가', '여행', '숙박', '경조사', '선물', '보험', '금융', '교육', '자기계발', '반려동물'];
-const cardOwner = person => person === 's' ? '선영' : person === 'common' ? '공용' : '용현';
+const cardOwner = person => person === 's' ? '아내' : person === 'common' ? '공용' : '남편';
 const monthSeries = (period, get) => monthKeys(period).map(key => ({ key, ...get(monthRange(key)) }));
 const seriesText = (series, field) => series.map(row => `${Number(row.key.slice(5))}월 ${won(row[field])}`).join(' · ');
 const bestMonth = (series, field) => series.reduce((best, row) => row[field] > (best?.[field] ?? -Infinity) ? row : best, null);
@@ -165,9 +165,9 @@ function householdAnswer(q, context, period) {
     const paid = expenses.filter(record => record.paid).reduce((sum, record) => sum + record.amount, 0);
     return answer(`${prefix} 실제 잔여 금액은 ${won(received - paid)}입니다.\n입금 완료 수입 ${won(received)} − 납부 완료 지출 ${won(paid)} 기준입니다.`);
   }
-  if (/용현|선영/.test(q) && /지출|썼|소비|나간/.test(q)) {
+  if (/남편|아내|용현|선영/.test(q) && /지출|썼|소비|나간/.test(q)) {
     if (noRecords) return answer(`${period.label} 가계부 기록이 없습니다.`);
-    return answer(`${prefix} ${/선영/.test(q) ? '선영' : '용현'} 지출은 ${won(/선영/.test(q) ? sums.s : sums.y)}입니다. 예정 지출을 포함합니다.`);
+    return answer(`${prefix} ${/아내|선영/.test(q) ? '아내' : '남편'} 지출은 ${won(/아내|선영/.test(q) ? sums.s : sums.y)}입니다. 예정 지출을 포함합니다.`);
   }
   if (/잔여|잔액|남은 돈|남았|남는 돈/.test(q)) return answer(noRecords ? `${period.label} 가계부 기록이 없습니다.` : `${prefix} 예상 잔여 금액은 ${won(sums.income - sums.expense)}입니다.\n${labelAmount('전체 수입', sums.income)}\n${labelAmount('예정 지출', sums.expense)}`);
   if (/수입.*지출|지출.*수입/.test(q)) return answer(noRecords ? `${period.label} 가계부 기록이 없습니다.` : `${prefix} 요약입니다.\n${labelAmount('전체 수입', sums.income)}\n${labelAmount('예정 지출', sums.expense)}\n${labelAmount('예상 잔여', sums.income - sums.expense)}`);
