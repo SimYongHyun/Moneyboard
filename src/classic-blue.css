@@ -13,6 +13,7 @@ body,.mock-app,.mock-app .app-main{background:var(--bg);color:var(--ink);font-fa
 .family-card.feature .primary-amount,.app-main .ledger-panel-head strong{color:#1c69d8}
 .app-main .avatar.pink{background:#eef0ff;color:#465dcc}
 #app .pill-btn{border-radius:10px;min-height:36px}
+#app .pill-btn.ledger-add-btn,#app [data-rule-add],#app [data-add]{min-height:46px}
 #app .ledger-table th{background:#f6f8fb;color:#596575}
 #app .ledger-table td.memo{white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.55;color:#596575}
 #app .ledger-table tbody tr:hover{background:#f6faff}
