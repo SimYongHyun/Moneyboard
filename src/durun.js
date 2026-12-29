@@ -80,17 +80,31 @@ function read(m){
  }
  return {rev:version,data:{pay,rows},original,income,ruleById:new Map(rules.map(r=>[r.id,r]))}
 }
+// Assign ranks only within sheets where the user moved a row.
+function sheetRanks(data){
+ const ranks=new Map()
+ for(const w of [0,1,2]){
+ const group=data.rows.filter(r=>r.w===w)
+ if(group.some(r=>r.moved))group.forEach((r,i)=>ranks.set(r.id,(i+1)*10))
+ }
+ return ranks
+}
 function changes(data){
+ const ranks=sheetRanks(data)
  const ops=[],before=new Map(state.data.rows.map(r=>[r.id,r])),newIds=new Set(data.rows.map(r=>r.id))
  function push(old,id,value){
- if(old?.recurringRuleId&&(!value||value.date!==old.date))throw problem('반복 거래 삭제와 일정 변경은 기존 머니보드에서 해 주세요.')
+ if(old?.recurringRuleId&&(!value||('date' in value&&value.date!==old.date)))throw problem('반복 거래 삭제와 일정 변경은 기존 머니보드에서 해 주세요.')
  const key=old?.virtual?old.recurringRuleId+'_'+old.date.slice(0,7):id
  ops.push({old,key,value,rule:old?.virtual?state.ruleById.get(old.recurringRuleId):null})
  }
  for(const r of before.values())if(!newIds.has(r.id))push(state.original.get(r.id),r.id,null)
  for(const [i,row] of data.rows.entries()){
- const prior=before.get(row.id),old=state.original.get(row.id)
- if(JSON.stringify(prior)===JSON.stringify(row))continue
+ const prior=before.get(row.id),old=state.original.get(row.id),rank=ranks.get(row.id)
+ const {moved,...fields}=row
+ if(JSON.stringify(prior)===JSON.stringify(fields)){
+ if(rank!=null&&rank!==old.sortOrder)push(old,row.id,old.virtual?{amount:old.amount,sortOrder:rank}:{sortOrder:rank})
+ continue
+ }
  const rawCategory=prior&&row.c===prior.c?(old.category||'').replace(/^환불\//,'').replace(/^공동\//,''):cats[row.c]
  const category=(row.v<0?'환불/':'')+(row.w===2?'공동/':'')+(rawCategory||cats[row.c])
  const method=(old?.paymentMethod||'').replace(/\|일정\d+$/,'')|| (row.c===16?'카드':'')
@@ -98,7 +112,7 @@ function changes(data){
  if(category.length>80||paymentMethod.length>80||row.note?.length>150)throw problem('항목과 결제 수단은 80자, 비고는 150자 이내로 입력하세요.')
  const value={person:row.w===2?(old?.person||'y'):row.w===1?'s':'y',type:row.v<0?'income':old&&old.type!=='income'?old.type:'expense',
  title:row.t.trim(),amount:Math.abs(row.v),date:row.date,category,paymentMethod,account:row.bank||'',memo:row.note||'',paid:!!row.paid,
- paidDate:row.paid?(old?.paidDate||today()):'',recurringRuleId:old?.recurringRuleId||'',...(old?.sortOrder!=null?{sortOrder:old.sortOrder}:!old?{sortOrder:900000000+i}:{})}
+ paidDate:row.paid?(old?.paidDate||today()):'',recurringRuleId:old?.recurringRuleId||'',...(rank!=null?{sortOrder:rank}:old?.sortOrder!=null?{sortOrder:old.sortOrder}:!old?{sortOrder:900000000+i}:{})}
  push(old,row.id,value)
  }
  for(const i of [0,1]){
@@ -176,6 +190,11 @@ function updateNumbers(){
  amounts.forEach((v,i)=>$('stat'+i).textContent=won(v))
  for(let w=0;w<3;w++){
  const rows=draft.rows.filter(r=>r.w===w),s=sum(rows)
+ const list=$('lines'+w)
+ for(const btn of list.querySelectorAll('[data-move]')){
+ const row=btn.closest('.item')
+ btn.disabled=btn.dataset.move==='-1'?!row.previousElementSibling:!row.nextElementSibling
+ }
  $('sub'+w).textContent=won(s);$('count'+w).textContent=rows.length+'건'
  $('card'+w).textContent=won(sum(rows.filter(r=>r.c===16)))
  $('pending'+w).textContent=won(sum(rows.filter(r=>!r.paid)))
@@ -198,8 +217,27 @@ function paintRow(r){
  <div class="d"><select data-f="day" aria-label="결제일">${options(['미정',...Array.from({length:31},(_,i)=>i+1+'일')],day)}</select></div>
  <div class="b"><input data-f="bank" aria-label="은행" maxlength="80" placeholder="은행명" value="${esc(r.bank||'')}"></div>
  <div class="p"><select data-f="paid" aria-label="납부 여부" class="${r.paid?'done':''}">${options(['미완료','완료'],r.paid?1:0)}</select></div>
- <div class="m"><textarea rows="2" data-f="note" aria-label="비고" maxlength="150" placeholder="${r.c===16?'일시불, 할부 내역':'비고'}">${esc(r.note||'')}</textarea></div><button type="button" class="remove" title="행 삭제" aria-label="행 삭제">×</button>`
- $('lines'+r.w).append(el)
+ <div class="m"><textarea rows="2" data-f="note" aria-label="비고" maxlength="150" placeholder="${r.c===16?'일시불, 할부 내역':'비고'}">${esc(r.note||'')}</textarea></div><div class="rowActions">
+ <button type="button" data-move="-1" title="위로 이동" aria-label="위로 이동">↑</button>
+ <button type="button" data-move="1" title="아래로 이동" aria-label="아래로 이동">↓</button>
+ <button type="button" class="remove"  title="행 삭제" aria-label="행 삭제">×</button></div>`
+ const list=$('lines'+r.w)
+ list.append(el)
+ for(const button of el.querySelectorAll('[data-move]'))button.onclick=()=>{
+ const up=button.dataset.move==='-1'
+ const neighbor=up?el.previousElementSibling:el.nextElementSibling
+ if(!neighbor||busy)return
+ const i=draft.rows.indexOf(r),j=draft.rows.findIndex(row=>row.id===neighbor.dataset.id)
+ if(i<0||j<0||draft.rows[j].w!==r.w)return
+ const other=draft.rows[j]
+ draft.rows[i]=other;draft.rows[j]=r
+ other.moved=r.moved=true
+ list.insertBefore(el,up?neighbor:neighbor.nextElementSibling)
+ mark()
+ const focus=button.disabled?el.querySelector('[data-move]:enabled'):button
+ focus?.focus({preventScroll:true})
+ el.scrollIntoView({block:'nearest'})
+ }
  resizeNotes(el.querySelector('textarea'))
  el.querySelector('.remove').onclick=()=>{if((r.t||r.v||r.note)&&!confirm('이 행을 삭제할까요?'))return;draft.rows=draft.rows.filter(x=>x!==r);el.remove();mark()}
  el.oninput=e=>{
@@ -250,7 +288,7 @@ function renderBook(){
  const [y,k]=month.split('-');draft=JSON.parse(JSON.stringify(state.data))
  $('app').innerHTML=`<div class="book"><div class="line top"><div><div class="center"><h1>${y}년 ${+k}월</h1><button class="arrow" id="prev" aria-label="이전 달">${icon('prev')}</button><button class="arrow" id="next" aria-label="다음 달">${icon('next')}</button></div><span class="period">${start().replaceAll('-','.')} ~ ${end().replaceAll('-','.')}</span></div><button class="ghost" id="csv">CSV 저장 ↓</button></div>
  <div class="totals">${['합산 수입','총지출','미완료 금액','남은 금액'].map((t,i)=>'<div><small>'+t+'</small><b id="stat'+i+'"></b></div>').join('')}</div>
- <div class="guide"><span><b>카드별 월 청구액을 한 줄씩</b> 입력하세요. 비고에 적은 일시불·할부 금액은 합산하지 않습니다.</span><div class="center" style="flex-wrap:wrap"><button class="ghost" id="template">기본 항목 넣기</button><button class="ghost" id="repeat">지난달 항목 불러오기</button></div></div>
+ <div class="guide"><span><b>카드별 월 청구액을 한 줄씩</b> 입력하세요. 비고에 적은 일시불·할부 금액은 합산하지 않습니다. ↑ ↓로 순서를 바꾼 뒤 변경 저장을 눌러 주세요.</span><div class="center" style="flex-wrap:wrap"><button class="ghost" id="template">기본 항목 넣기</button><button class="ghost" id="repeat">지난달 항목 불러오기</button></div></div>
  <div class="sheets">${[0,1,2].map(sheet).join('')}</div>
  <div class="writebar"><div><small id="unsaved">공유 가계부</small><button class="link" id="reset">되돌리기</button><button class="primary" id="savebook" disabled>변경 저장</button></div></div>
  <small>남은 금액은 납부 여부와 관계없이 전체 지출을 뺀 금액입니다. 개인 잔액에는 공동 지출을 포함하지 않습니다. 결제일이 없는 달에는 말일을 적용합니다.</small></div>`
